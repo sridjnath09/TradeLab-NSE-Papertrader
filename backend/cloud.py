@@ -17,7 +17,7 @@ def _key_info(raw: str) -> dict:
     """The key JSON, tolerating how it is often pasted: with the `GCP_SA_KEY_JSON =` label or the ''' / \" quotes copied
     from a Streamlit secrets file, or base64-encoded. Never includes the value in an error message."""
     s = raw.strip()
-    label = re.match(r"[A-Za-z_][A-Za-z0-9_]*\s*=\s*", s)
+    label = re.match(r"[A-Za-z_][A-Za-z0-9_]*\s*=\s*(?=['\"{])", s)     # NAME = followed by a quote or {
     if label:                                          # the whole `NAME = '''{...}'''` line was pasted
         s = s[label.end():]
     for q in ('"""', "'''", '"', "'"):
