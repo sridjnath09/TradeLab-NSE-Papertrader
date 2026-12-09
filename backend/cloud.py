@@ -8,6 +8,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import re
 
 _creds = None
 
@@ -16,9 +17,9 @@ def _key_info(raw: str) -> dict:
     """The key JSON, tolerating how it is often pasted: with the `GCP_SA_KEY_JSON =` label or the ''' / \" quotes copied
     from a Streamlit secrets file, or base64-encoded. Never includes the value in an error message."""
     s = raw.strip()
-    head = s.split("{", 1)[0]
-    if "=" in head:                                    # the whole `NAME = '''{...}'''` line was pasted
-        s = s.split("=", 1)[1].strip()
+    label = re.match(r"[A-Za-z_][A-Za-z0-9_]*\s*=\s*", s)
+    if label:                                          # the whole `NAME = '''{...}'''` line was pasted
+        s = s[label.end():]
     for q in ('"""', "'''", '"', "'"):
         if len(s) >= 2 * len(q) and s.startswith(q) and s.endswith(q):
             s = s[len(q):-len(q)].strip()
