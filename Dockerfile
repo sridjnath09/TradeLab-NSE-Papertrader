@@ -15,6 +15,8 @@ COPY backend/requirements.txt backend/requirements.txt
 RUN pip install -r backend/requirements.txt
 COPY --chown=user backend/ backend/
 COPY --from=web --chown=user /web/dist frontend/dist
+# the app writes its cache (.cache/) and paper database (data/) inside backend/, so the app user must own it
+RUN mkdir -p backend/.cache backend/data && chown -R user:user /app
 USER user
 WORKDIR /app/backend
 EXPOSE 10000
