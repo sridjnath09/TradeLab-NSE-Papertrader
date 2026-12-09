@@ -1,0 +1,18 @@
+# Every push to main is copied to the private Hugging Face Space, which then rebuilds the Docker image.
+# Needs one repository secret: HF_TOKEN (a Hugging Face access token with write access to the Space).
+name: Deploy to Hugging Face
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Push to the Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: git push --force "https://sridjnath09:${HF_TOKEN}@huggingface.co/spaces/sridjnath09/upstox-trader-web" HEAD:main

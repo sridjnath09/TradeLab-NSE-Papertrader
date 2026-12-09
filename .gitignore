@@ -1,0 +1,14 @@
+.env
+*.env
+*.db
+*.db-*
+*.snapshot
+*.log
+.cache/
+.venv/
+__pycache__/
+node_modules/
+frontend/dist/
+backend/data/
+.DS_Store
+*.tsbuildinfo

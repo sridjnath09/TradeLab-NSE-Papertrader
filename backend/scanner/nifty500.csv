@@ -1,0 +1,502 @@
+Symbol,Company Name,Industry,cap
+ABB,ABB India Ltd.,Capital Goods,large
+ADANIENSOL,Adani Energy Solutions Ltd.,Power,large
+ADANIENT,Adani Enterprises Ltd.,Metals & Mining,large
+ADANIGREEN,Adani Green Energy Ltd.,Power,large
+ADANIPORTS,Adani Ports and Special Economic Zone Ltd.,Services,large
+ADANIPOWER,Adani Power Ltd.,Power,large
+AMBUJACEM,Ambuja Cements Ltd.,Construction Materials,large
+APOLLOHOSP,Apollo Hospitals Enterprise Ltd.,Healthcare,large
+ASIANPAINT,Asian Paints Ltd.,Consumer Durables,large
+DMART,Avenue Supermarts Ltd.,Consumer Services,large
+AXISBANK,Axis Bank Ltd.,Financial Services,large
+BSE,BSE Ltd.,Financial Services,large
+BAJAJ-AUTO,Bajaj Auto Ltd.,Automobile and Auto Components,large
+BAJFINANCE,Bajaj Finance Ltd.,Financial Services,large
+BAJAJFINSV,Bajaj Finserv Ltd.,Financial Services,large
+BAJAJHLDNG,Bajaj Holdings & Investment Ltd.,Financial Services,large
+BANKBARODA,Bank of Baroda,Financial Services,large
+BEL,Bharat Electronics Ltd.,Capital Goods,large
+BPCL,Bharat Petroleum Corporation Ltd.,Oil Gas & Consumable Fuels,large
+BHARTIARTL,Bharti Airtel Ltd.,Telecommunication,large
+BOSCHLTD,Bosch Ltd.,Automobile and Auto Components,large
+BRITANNIA,Britannia Industries Ltd.,Fast Moving Consumer Goods,large
+CGPOWER,CG Power and Industrial Solutions Ltd.,Capital Goods,large
+CANBK,Canara Bank,Financial Services,large
+CHOLAFIN,Cholamandalam Investment and Finance Company Ltd.,Financial Services,large
+CIPLA,Cipla Ltd.,Healthcare,large
+COALINDIA,Coal India Ltd.,Oil Gas & Consumable Fuels,large
+CUMMINSIND,Cummins India Ltd.,Capital Goods,large
+DLF,DLF Ltd.,Realty,large
+DIVISLAB,Divi's Laboratories Ltd.,Healthcare,large
+DRREDDY,Dr. Reddy's Laboratories Ltd.,Healthcare,large
+EICHERMOT,Eicher Motors Ltd.,Automobile and Auto Components,large
+ETERNAL,Eternal Ltd.,Consumer Services,large
+GAIL,GAIL (India) Ltd.,Oil Gas & Consumable Fuels,large
+GODREJCP,Godrej Consumer Products Ltd.,Fast Moving Consumer Goods,large
+GRASIM,Grasim Industries Ltd.,Construction Materials,large
+HCLTECH,HCL Technologies Ltd.,Information Technology,large
+HDFCAMC,HDFC Asset Management Company Ltd.,Financial Services,large
+HDFCBANK,HDFC Bank Ltd.,Financial Services,large
+HDFCLIFE,HDFC Life Insurance Company Ltd.,Financial Services,large
+HINDALCO,Hindalco Industries Ltd.,Metals & Mining,large
+HAL,Hindustan Aeronautics Ltd.,Capital Goods,large
+HINDUNILVR,Hindustan Unilever Ltd.,Fast Moving Consumer Goods,large
+HINDZINC,Hindustan Zinc Ltd.,Metals & Mining,large
+POWERINDIA,Hitachi Energy India Ltd.,Capital Goods,large
+HYUNDAI,Hyundai Motor India Ltd.,Automobile and Auto Components,large
+ICICIBANK,ICICI Bank Ltd.,Financial Services,large
+ITC,ITC Ltd.,Fast Moving Consumer Goods,large
+IOC,Indian Oil Corporation Ltd.,Oil Gas & Consumable Fuels,large
+IRFC,Indian Railway Finance Corporation Ltd.,Financial Services,large
+INFY,Infosys Ltd.,Information Technology,large
+INDIGO,InterGlobe Aviation Ltd.,Services,large
+JSWSTEEL,JSW Steel Ltd.,Metals & Mining,large
+JINDALSTEL,Jindal Steel Ltd.,Metals & Mining,large
+JIOFIN,Jio Financial Services Ltd.,Financial Services,large
+KOTAKBANK,Kotak Mahindra Bank Ltd.,Financial Services,large
+LTM,LTM Ltd.,Information Technology,large
+LT,Larsen & Toubro Ltd.,Construction,large
+M&M,Mahindra & Mahindra Ltd.,Automobile and Auto Components,large
+MARUTI,Maruti Suzuki India Ltd.,Automobile and Auto Components,large
+MAXHEALTH,Max Healthcare Institute Ltd.,Healthcare,large
+MAZDOCK,Mazagoan Dock Shipbuilders Ltd.,Capital Goods,large
+MUTHOOTFIN,Muthoot Finance Ltd.,Financial Services,large
+NTPC,NTPC Ltd.,Power,large
+NESTLEIND,Nestle India Ltd.,Fast Moving Consumer Goods,large
+ONGC,Oil & Natural Gas Corporation Ltd.,Oil Gas & Consumable Fuels,large
+PIDILITIND,Pidilite Industries Ltd.,Chemicals,large
+POLYCAB,Polycab India Ltd.,Capital Goods,large
+PFC,Power Finance Corporation Ltd.,Financial Services,large
+POWERGRID,Power Grid Corporation of India Ltd.,Power,large
+PNB,Punjab National Bank,Financial Services,large
+RELIANCE,Reliance Industries Ltd.,Oil Gas & Consumable Fuels,large
+SBILIFE,SBI Life Insurance Company Ltd.,Financial Services,large
+MOTHERSON,Samvardhana Motherson International Ltd.,Automobile and Auto Components,large
+SHRIRAMFIN,Shriram Finance Ltd.,Financial Services,large
+ENRIN,Siemens Energy India Ltd.,Capital Goods,large
+SIEMENS,Siemens Ltd.,Capital Goods,large
+SOLARINDS,Solar Industries India Ltd.,Chemicals,large
+SBIN,State Bank of India,Financial Services,large
+SUNPHARMA,Sun Pharmaceutical Industries Ltd.,Healthcare,large
+TVSMOTOR,TVS Motor Company Ltd.,Automobile and Auto Components,large
+TATACAP,Tata Capital Ltd.,Financial Services,large
+TCS,Tata Consultancy Services Ltd.,Information Technology,large
+TATACONSUM,Tata Consumer Products Ltd.,Fast Moving Consumer Goods,large
+TMCV,Tata Motors Ltd.,Capital Goods,large
+TMPV,Tata Motors Passenger Vehicles Ltd.,Automobile and Auto Components,large
+TATAPOWER,Tata Power Co. Ltd.,Power,large
+TATASTEEL,Tata Steel Ltd.,Metals & Mining,large
+TECHM,Tech Mahindra Ltd.,Information Technology,large
+TITAN,Titan Company Ltd.,Consumer Durables,large
+TORNTPHARM,Torrent Pharmaceuticals Ltd.,Healthcare,large
+TRENT,Trent Ltd.,Consumer Services,large
+ULTRACEMCO,UltraTech Cement Ltd.,Construction Materials,large
+UNIONBANK,Union Bank of India,Financial Services,large
+VBL,Varun Beverages Ltd.,Fast Moving Consumer Goods,large
+VAML,Vedanta Aluminium Metal Ltd.,Metals & Mining,large
+VEDL,Vedanta Ltd.,Metals & Mining,large
+IDEA,Vodafone Idea Ltd.,Telecommunication,large
+WIPRO,Wipro Ltd.,Information Technology,large
+ZYDUSLIFE,Zydus Lifesciences Ltd.,Healthcare,large
+360ONE,360 ONE WAM Ltd.,Financial Services,mid
+AIAENG,AIA Engineering Ltd.,Capital Goods,mid
+APLAPOLLO,APL Apollo Tubes Ltd.,Capital Goods,mid
+AUBANK,AU Small Finance Bank Ltd.,Financial Services,mid
+ABBOTINDIA,Abbott India Ltd.,Healthcare,mid
+ATGL,Adani Total Gas Ltd.,Oil Gas & Consumable Fuels,mid
+ABCAPITAL,Aditya Birla Capital Ltd.,Financial Services,mid
+AJANTPHARM,Ajanta Pharmaceuticals Ltd.,Healthcare,mid
+ALKEM,Alkem Laboratories Ltd.,Healthcare,mid
+ANTHEM,Anthem Biosciences Ltd.,Healthcare,mid
+APARINDS,Apar Industries Ltd.,Capital Goods,mid
+ASHOKLEY,Ashok Leyland Ltd.,Capital Goods,mid
+ASTERDM,Aster DM Quality Care Ltd.,Healthcare,mid
+ASTRAL,Astral Ltd.,Capital Goods,mid
+AUROPHARMA,Aurobindo Pharma Ltd.,Healthcare,mid
+AIIL,Authum Investment & Infrastructure Ltd.,Financial Services,mid
+BAJAJHFL,Bajaj Housing Finance Ltd.,Financial Services,mid
+BALKRISIND,Balkrishna Industries Ltd.,Automobile and Auto Components,mid
+BANKINDIA,Bank of India,Financial Services,mid
+MAHABANK,Bank of Maharashtra,Financial Services,mid
+BERGEPAINT,Berger Paints India Ltd.,Consumer Durables,mid
+BDL,Bharat Dynamics Ltd.,Capital Goods,mid
+BHARATFORG,Bharat Forge Ltd.,Automobile and Auto Components,mid
+BHEL,Bharat Heavy Electricals Ltd.,Capital Goods,mid
+BHARTIHEXA,Bharti Hexacom Ltd.,Telecommunication,mid
+GROWW,Billionbrains Garage Ventures Ltd.,Financial Services,mid
+BIOCON,Biocon Ltd.,Healthcare,mid
+BLUESTARCO,Blue Star Ltd.,Consumer Durables,mid
+CRISIL,CRISIL Ltd.,Financial Services,mid
+COCHINSHIP,Cochin Shipyard Ltd.,Capital Goods,mid
+COFORGE,Coforge Ltd.,Information Technology,mid
+COLPAL,Colgate Palmolive (India) Ltd.,Fast Moving Consumer Goods,mid
+CONCOR,Container Corporation of India Ltd.,Services,mid
+COROMANDEL,Coromandel International Ltd.,Chemicals,mid
+DABUR,Dabur India Ltd.,Fast Moving Consumer Goods,mid
+DALBHARAT,Dalmia Bharat Ltd.,Construction Materials,mid
+DIXON,Dixon Technologies (India) Ltd.,Consumer Durables,mid
+EMBASSY,EMBASSY OFFICE PARKS REIT,Realty,mid
+ENDURANCE,Endurance Technologies Ltd.,Automobile and Auto Components,mid
+ESCORTS,Escorts Kubota Ltd.,Capital Goods,mid
+EXIDEIND,Exide Industries Ltd.,Automobile and Auto Components,mid
+NYKAA,FSN E-Commerce Ventures Ltd.,Consumer Services,mid
+FEDERALBNK,Federal Bank Ltd.,Financial Services,mid
+FACT,Fertilisers and Chemicals Travancore Ltd.,Chemicals,mid
+FORTIS,Fortis Healthcare Ltd.,Healthcare,mid
+GVT&D,GE Vernova T&D India Ltd.,Capital Goods,mid
+GMRAIRPORT,GMR Airports Ltd.,Services,mid
+GICRE,General Insurance Corporation of India,Financial Services,mid
+GLAXO,Glaxosmithkline Pharmaceuticals Ltd.,Healthcare,mid
+GLENMARK,Glenmark Pharmaceuticals Ltd.,Healthcare,mid
+MEDANTA,Global Health Ltd.,Healthcare,mid
+GODFRYPHLP,Godfrey Phillips India Ltd.,Fast Moving Consumer Goods,mid
+GODREJIND,Godrej Industries Ltd.,Diversified,mid
+GODREJPROP,Godrej Properties Ltd.,Realty,mid
+FLUOROCHEM,Gujarat Fluorochemicals Ltd.,Chemicals,mid
+HDBFS,HDB Financial Services Ltd.,Financial Services,mid
+HAVELLS,Havells India Ltd.,Consumer Durables,mid
+HEROMOTOCO,Hero MotoCorp Ltd.,Automobile and Auto Components,mid
+HEXT,Hexaware Technologies Ltd.,Information Technology,mid
+HINDCOPPER,Hindustan Copper Ltd.,Metals & Mining,mid
+HINDPETRO,Hindustan Petroleum Corporation Ltd.,Oil Gas & Consumable Fuels,mid
+HUDCO,Housing & Urban Development Corporation Ltd.,Financial Services,mid
+ICICILIFE,ICICI Life Insurance Ltd.,Financial Services,mid
+ICICIGI,ICICI Lombard General Insurance Company Ltd.,Financial Services,mid
+ICICIAMC,ICICI Prudential Asset Management Company Ltd.,Financial Services,mid
+IDFCFIRSTB,IDFC First Bank Ltd.,Financial Services,mid
+ITCHOTELS,ITC Hotels Ltd.,Consumer Services,mid
+INDIANB,Indian Bank,Financial Services,mid
+INDHOTEL,Indian Hotels Co. Ltd.,Consumer Services,mid
+IOB,Indian Overseas Bank,Financial Services,mid
+IRCTC,Indian Railway Catering And Tourism Corporation Ltd.,Consumer Services,mid
+IREDA,Indian Renewable Energy Development Agency Ltd.,Financial Services,mid
+INDUSTOWER,Indus Towers Ltd.,Telecommunication,mid
+INDUSINDBK,IndusInd Bank Ltd.,Financial Services,mid
+NAUKRI,Info Edge (India) Ltd.,Consumer Services,mid
+IPCALAB,Ipca Laboratories Ltd.,Healthcare,mid
+JKCEMENT,J.K. Cement Ltd.,Construction Materials,mid
+JSWENERGY,JSW Energy Ltd.,Power,mid
+JSWINFRA,JSW Infrastructure Ltd.,Services,mid
+JSL,Jindal Stainless Ltd.,Metals & Mining,mid
+JUBLFOOD,Jubilant Foodworks Ltd.,Consumer Services,mid
+KPRMILL,K.P.R. Mill Ltd.,Textiles,mid
+KEI,KEI Industries Ltd.,Capital Goods,mid
+KALYANKJIL,Kalyan Jewellers India Ltd.,Consumer Durables,mid
+LTF,L&T Finance Ltd.,Financial Services,mid
+LTTS,L&T Technology Services Ltd.,Information Technology,mid
+LGEINDIA,LG Electronics India Ltd.,Consumer Durables,mid
+LICHSGFIN,LIC Housing Finance Ltd.,Financial Services,mid
+LAURUSLABS,Laurus Labs Ltd.,Healthcare,mid
+LENSKART,Lenskart Solutions Ltd.,Consumer Services,mid
+LICI,Life Insurance Corporation of India,Financial Services,mid
+LINDEINDIA,Linde India Ltd.,Chemicals,mid
+LLOYDSME,Lloyds Metals And Energy Ltd.,Metals & Mining,mid
+LODHA,Lodha Developers Ltd.,Realty,mid
+LUPIN,Lupin Ltd.,Healthcare,mid
+MRF,MRF Ltd.,Automobile and Auto Components,mid
+M&MFIN,Mahindra & Mahindra Financial Services Ltd.,Financial Services,mid
+MANKIND,Mankind Pharma Ltd.,Healthcare,mid
+MARICO,Marico Ltd.,Fast Moving Consumer Goods,mid
+MFSL,Max Financial Services Ltd.,Financial Services,mid
+MEESHO,Meesho Ltd.,Consumer Services,mid
+MOTILALOFS,Motilal Oswal Financial Services Ltd.,Financial Services,mid
+MPHASIS,MphasiS Ltd.,Information Technology,mid
+MCX,Multi Commodity Exchange of India Ltd.,Financial Services,mid
+NHPC,NHPC Ltd.,Power,mid
+NLCINDIA,NLC India Ltd.,Power,mid
+NMDC,NMDC Ltd.,Metals & Mining,mid
+NTPCGREEN,NTPC Green Energy Ltd.,Power,mid
+NH,Narayana Hrudayalaya Ltd.,Healthcare,mid
+NATIONALUM,National Aluminium Co. Ltd.,Metals & Mining,mid
+NAM-INDIA,Nippon Life India Asset Management Ltd.,Financial Services,mid
+OBEROIRLTY,Oberoi Realty Ltd.,Realty,mid
+OIL,Oil India Ltd.,Oil Gas & Consumable Fuels,mid
+PAYTM,One 97 Communications Ltd.,Financial Services,mid
+OFSS,Oracle Financial Services Software Ltd.,Information Technology,mid
+POLICYBZR,PB Fintech Ltd.,Financial Services,mid
+PIIND,PI Industries Ltd.,Chemicals,mid
+PAGEIND,Page Industries Ltd.,Textiles,mid
+PATANJALI,Patanjali Foods Ltd.,Fast Moving Consumer Goods,mid
+PERSISTENT,Persistent Systems Ltd.,Information Technology,mid
+PETRONET,Petronet LNG Ltd.,Oil Gas & Consumable Fuels,mid
+PHOENIXLTD,Phoenix Mills Ltd.,Realty,mid
+PIRAMALFIN,Piramal Finance Ltd.,Financial Services,mid
+PREMIERENE,Premier Energies Ltd.,Capital Goods,mid
+PRESTIGE,Prestige Estates Projects Ltd.,Realty,mid
+RECLTD,REC Ltd.,Financial Services,mid
+RADICO,Radico Khaitan Ltd,Fast Moving Consumer Goods,mid
+RVNL,Rail Vikas Nigam Ltd.,Construction,mid
+SBICARD,SBI Cards and Payment Services Ltd.,Financial Services,mid
+SRF,SRF Ltd.,Chemicals,mid
+SCHAEFFLER,Schaeffler India Ltd.,Automobile and Auto Components,mid
+SHREECEM,Shree Cement Ltd.,Construction Materials,mid
+SAIL,Steel Authority of India Ltd.,Metals & Mining,mid
+SUNDARMFIN,Sundaram Finance Ltd.,Financial Services,mid
+SUPREMEIND,Supreme Industries Ltd.,Capital Goods,mid
+SUZLON,Suzlon Energy Ltd.,Capital Goods,mid
+SWIGGY,Swiggy Ltd.,Consumer Services,mid
+TATACOMM,Tata Communications Ltd.,Telecommunication,mid
+TATAINVEST,Tata Investment Corporation Ltd.,Financial Services,mid
+THERMAX,Thermax Ltd.,Capital Goods,mid
+TORNTPOWER,Torrent Power Ltd.,Power,mid
+TIINDIA,Tube Investments of India Ltd.,Automobile and Auto Components,mid
+UNOMINDA,UNO Minda Ltd.,Automobile and Auto Components,mid
+UPL,UPL Ltd.,Chemicals,mid
+UBL,United Breweries Ltd.,Fast Moving Consumer Goods,mid
+UNITDSPR,United Spirits Ltd.,Fast Moving Consumer Goods,mid
+VMM,Vishal Mega Mart Ltd.,Consumer Services,mid
+VOLTAS,Voltas Ltd.,Consumer Durables,mid
+WAAREEENER,Waaree Energies Ltd.,Capital Goods,mid
+YESBANK,Yes Bank Ltd.,Financial Services,mid
+ACC,ACC Ltd.,Construction Materials,small
+ACMESOLAR,ACME Solar Holdings Ltd.,Power,small
+AWL,AWL Agri Business Ltd.,Fast Moving Consumer Goods,small
+AADHARHFC,Aadhar Housing Finance Ltd.,Financial Services,small
+AARTIIND,Aarti Industries Ltd.,Chemicals,small
+AAVAS,Aavas Financiers Ltd.,Financial Services,small
+ACE,Action Construction Equipment Ltd.,Capital Goods,small
+ACUTAAS,Acutaas Chemicals Ltd.,Healthcare,small
+ABREL,Aditya Birla Real Estate Ltd.,Realty,small
+ABSLAMC,Aditya Birla Sun Life AMC Ltd.,Financial Services,small
+CPPLUS,Aditya Infotech Ltd.,Capital Goods,small
+AEGISLOG,Aegis Logistics Ltd.,Oil Gas & Consumable Fuels,small
+AEGISVOPAK,Aegis Vopak Terminals Ltd.,Oil Gas & Consumable Fuels,small
+AETHER,Aether Industries Ltd.,Chemicals,small
+AFCONS,Afcons Infrastructure Ltd.,Construction,small
+AFFLE,Affle 3i Ltd.,Information Technology,small
+ABDL,Allied Blenders and Distillers Ltd.,Fast Moving Consumer Goods,small
+ARE&M,Amara Raja Energy & Mobility Ltd.,Automobile and Auto Components,small
+AMBER,Amber Enterprises India Ltd.,Consumer Durables,small
+ANANDRATHI,Anand Rathi Wealth Ltd.,Financial Services,small
+ANANTRAJ,Anant Raj Ltd.,Realty,small
+ANGELONE,Angel One Ltd.,Financial Services,small
+ANURAS,Anupam Rasayan India Ltd.,Chemicals,small
+APOLLOTYRE,Apollo Tyres Ltd.,Automobile and Auto Components,small
+APTUS,Aptus Value Housing Finance India Ltd.,Financial Services,small
+ASAHIINDIA,Asahi India Glass Ltd.,Automobile and Auto Components,small
+ATHERENERG,Ather Energy Ltd.,Automobile and Auto Components,small
+ATUL,Atul Ltd.,Chemicals,small
+AVANTIFEED,Avanti Feeds Ltd.,Fast Moving Consumer Goods,small
+AZAD,Azad Engineering Ltd.,Capital Goods,small
+BEML,BEML Ltd.,Capital Goods,small
+BLS,BLS International Services Ltd.,Consumer Services,small
+BAGMANE,Bagmane Prime Office REIT,Realty,small
+BALRAMCHIN,Balrampur Chini Mills Ltd.,Fast Moving Consumer Goods,small
+BANDHANBNK,Bandhan Bank Ltd.,Financial Services,small
+BATAINDIA,Bata India Ltd.,Consumer Durables,small
+BELRISE,Belrise Industries Ltd.,Automobile and Auto Components,small
+BHARATCOAL,Bharat Coking Coal Ltd.,Oil Gas & Consumable Fuels,small
+BSOFT,Birlasoft Ltd.,Information Technology,small
+BBOX,Black Box Ltd.,Information Technology,small
+FIRSTCRY,Brainbees Solutions Ltd.,Consumer Services,small
+BRIGADE,Brigade Enterprises Ltd.,Realty,small
+BIRET,Brookfield India Real Estate Trust,Realty,small
+CCL,CCL Products (I) Ltd.,Fast Moving Consumer Goods,small
+CESC,CESC Ltd.,Power,small
+CIEINDIA,CIE Automotive India Ltd.,Automobile and Auto Components,small
+CANFINHOME,Can Fin Homes Ltd.,Financial Services,small
+CANHLIFE,Canara HSBC Life Insurance Company Ltd.,Financial Services,small
+CAPLIPOINT,Caplin Point Laboratories Ltd.,Healthcare,small
+CGCL,Capri Global Capital Ltd.,Financial Services,small
+CARBORUNIV,Carborundum Universal Ltd.,Capital Goods,small
+CARTRADE,Cartrade Tech Ltd.,Consumer Services,small
+CASTROLIND,Castrol India Ltd.,Oil Gas & Consumable Fuels,small
+CEATLTD,Ceat Ltd.,Automobile and Auto Components,small
+CEMPRO,Cemindia Projects Ltd.,Construction,small
+CENTRALBK,Central Bank of India,Financial Services,small
+CDSL,Central Depository Services (India) Ltd.,Financial Services,small
+CMPDI,Central Mine Planning & Design Institute Ltd.,Services,small
+CHAMBLFERT,Chambal Fertilizers & Chemicals Ltd.,Chemicals,small
+CHENNPETRO,Chennai Petroleum Corporation Ltd.,Oil Gas & Consumable Fuels,small
+CHOICEIN,Choice International Ltd.,Financial Services,small
+CHOLAHLDNG,Cholamandalam Financial Holdings Ltd.,Financial Services,small
+CUB,City Union Bank Ltd.,Financial Services,small
+CLEANMAX,Clean Max Enviro Energy Solutions Ltd.,Power,small
+CLEAN,Clean Science and Technology Ltd.,Chemicals,small
+COHANCE,Cohance Lifesciences Ltd.,Healthcare,small
+CAMS,Computer Age Management Services Ltd.,Financial Services,small
+CONCORDBIO,Concord Biotech Ltd.,Healthcare,small
+CRAFTSMAN,Craftsman Automation Ltd.,Automobile and Auto Components,small
+CREDITACC,CreditAccess Grameen Ltd.,Financial Services,small
+CROMPTON,Crompton Greaves Consumer Electricals Ltd.,Consumer Durables,small
+CUPID,Cupid Ltd.,Fast Moving Consumer Goods,small
+CYIENT,Cyient Ltd.,Information Technology,small
+DOMS,DOMS Industries Ltd.,Fast Moving Consumer Goods,small
+DATAPATTNS,Data Patterns (India) Ltd.,Capital Goods,small
+DEEPAKFERT,Deepak Fertilisers & Petrochemicals Corp. Ltd.,Chemicals,small
+DEEPAKNTR,Deepak Nitrite Ltd.,Chemicals,small
+DELHIVERY,Delhivery Ltd.,Services,small
+DEVYANI,Devyani International Ltd.,Consumer Services,small
+LALPATHLAB,Dr. Lal Path Labs Ltd.,Healthcare,small
+DUMMYHEG,Dummy HEG Ltd.,Capital Goods,small
+EIDPARRY,E.I.D. Parry (India) Ltd.,Fast Moving Consumer Goods,small
+EIHOTEL,EIH Ltd.,Consumer Services,small
+ELECON,Elecon Engineering Co. Ltd.,Capital Goods,small
+ELGIEQUIP,Elgi Equipments Ltd.,Capital Goods,small
+EMAMILTD,Emami Ltd.,Fast Moving Consumer Goods,small
+EMCURE,Emcure Pharmaceuticals Ltd.,Healthcare,small
+EMMVEE,Emmvee Photovoltaic Power Ltd.,Capital Goods,small
+ENGINERSIN,Engineers India Ltd.,Construction,small
+FINCABLES,Finolex Cables Ltd.,Capital Goods,small
+FSL,Firstsource Solutions Ltd.,Services,small
+FIVESTAR,Five-Star Business Finance Ltd.,Financial Services,small
+FORCEMOT,Force Motors Ltd.,Automobile and Auto Components,small
+FRACTAL,Fractal Analytics Ltd.,Information Technology,small
+GABRIEL,Gabriel India Ltd.,Automobile and Auto Components,small
+GALLANTT,Gallantt Ispat Ltd.,Capital Goods,small
+GRSE,Garden Reach Shipbuilders & Engineers Ltd.,Capital Goods,small
+GILLETTE,Gillette India Ltd.,Fast Moving Consumer Goods,small
+GLAND,Gland Pharma Ltd.,Healthcare,small
+GPIL,Godawari Power & Ispat Ltd.,Capital Goods,small
+GRANULES,Granules India Ltd.,Healthcare,small
+GRAPHITE,Graphite India Ltd.,Capital Goods,small
+GRAVITA,Gravita India Ltd.,Metals & Mining,small
+GESHIP,Great Eastern Shipping Co. Ltd.,Services,small
+GMDCLTD,Gujarat Mineral Development Corporation Ltd.,Metals & Mining,small
+HBLENGINE,HBL Engineering Ltd.,Capital Goods,small
+HEGAM,HEG Advanced Materials Ltd.,Capital Goods,small
+HFCL,HFCL Ltd.,Telecommunication,small
+HSCL,Himadri Speciality Chemical Ltd.,Chemicals,small
+HOMEFIRST,Home First Finance Company India Ltd.,Financial Services,small
+HONASA,Honasa Consumer Ltd.,Fast Moving Consumer Goods,small
+HONAUT,Honeywell Automation India Ltd.,Capital Goods,small
+IDBI,IDBI Bank Ltd.,Financial Services,small
+IFCI,IFCI Ltd.,Financial Services,small
+IIFL,IIFL Finance Ltd.,Financial Services,small
+INOXINDIA,INOX India Ltd.,Capital Goods,small
+IRB,IRB Infrastructure Developers Ltd.,Construction,small
+IRCON,IRCON International Ltd.,Construction,small
+ITI,ITI Ltd.,Telecommunication,small
+INDIACEM,India Cements Ltd.,Construction Materials,small
+INDIAMART,Indiamart Intermesh Ltd.,Consumer Services,small
+IEX,Indian Energy Exchange Ltd.,Financial Services,small
+IGL,Indraprastha Gas Ltd.,Oil Gas & Consumable Fuels,small
+INOXWIND,Inox Wind Ltd.,Capital Goods,small
+INTELLECT,Intellect Design Arena Ltd.,Information Technology,small
+IGIL,International Gemological Institute Ltd.,Services,small
+IKS,Inventurus Knowledge Solutions Ltd.,Information Technology,small
+JBMA,JBM Auto Ltd.,Automobile and Auto Components,small
+JKTYRE,JK Tyre & Industries Ltd.,Automobile and Auto Components,small
+JMFINANCIL,JM Financial Ltd.,Financial Services,small
+JSWCEMENT,JSW Cement Ltd.,Construction Materials,small
+JAINREC,Jain Resource Recycling Ltd.,Metals & Mining,small
+JPPOWER,Jaiprakash Power Ventures Ltd.,Power,small
+J&KBANK,Jammu & Kashmir Bank Ltd.,Financial Services,small
+JINDALSAW,Jindal Saw Ltd.,Capital Goods,small
+JUBLINGREA,Jubilant Ingrevia Ltd.,Chemicals,small
+JWL,Jupiter Wagons Ltd.,Capital Goods,small
+JYOTICNC,Jyoti CNC Automation Ltd.,Capital Goods,small
+KPITTECH,KPIT Technologies Ltd.,Information Technology,small
+KSB,KSB Ltd.,Capital Goods,small
+KAJARIACER,Kajaria Ceramics Ltd.,Consumer Durables,small
+KPIL,Kalpataru Projects International Ltd.,Construction,small
+KARURVYSYA,Karur Vysya Bank Ltd.,Financial Services,small
+KAYNES,Kaynes Technology India Ltd.,Capital Goods,small
+KEC,Kec International Ltd.,Construction,small
+KFINTECH,Kfin Technologies Ltd.,Financial Services,small
+KIRLOSBROS,Kirloskar Brothers Ltd.,Capital Goods,small
+KIRLOSENG,Kirloskar Oil Eng Ltd.,Capital Goods,small
+KIMS,Krishna Institute of Medical Sciences Ltd.,Healthcare,small
+LTFOODS,LT Foods Ltd.,Fast Moving Consumer Goods,small
+LEMONTREE,Lemon Tree Hotels Ltd.,Consumer Services,small
+MMTC,MMTC Ltd.,Services,small
+MTARTECH,MTAR Technologies Ltd.,Capital Goods,small
+MGL,Mahanagar Gas Ltd.,Oil Gas & Consumable Fuels,small
+MANAPPURAM,Manappuram Finance Ltd.,Financial Services,small
+MRPL,Mangalore Refinery & Petrochemicals Ltd.,Oil Gas & Consumable Fuels,small
+MINDACORP,Minda Corporation Ltd.,Automobile and Auto Components,small
+MSUMI,Motherson Sumi Wiring India Ltd.,Automobile and Auto Components,small
+NATCOPHARM,NATCO Pharma Ltd.,Healthcare,small
+NBCC,NBCC (India) Ltd.,Construction,small
+NCC,NCC Ltd.,Construction,small
+NSLNISP,NMDC Steel Ltd.,Metals & Mining,small
+NAVA,Nava Ltd.,Power,small
+NAVINFLUOR,Navin Fluorine International Ltd.,Chemicals,small
+NETWEB,Netweb Technologies India Ltd.,Information Technology,small
+NEULANDLAB,Neuland Laboratories Ltd.,Healthcare,small
+NUVAMA,Nuvama Wealth Management Ltd.,Financial Services,small
+NUVOCO,Nuvoco Vistas Corporation Ltd.,Construction Materials,small
+OLAELEC,Ola Electric Mobility Ltd.,Automobile and Auto Components,small
+OLECTRA,Olectra Greentech Ltd.,Automobile and Auto Components,small
+ONESOURCE,Onesource Specialty Pharma Ltd.,Healthcare,small
+PCBL,PCBL Chemical Ltd.,Chemicals,small
+PGEL,PG Electroplast Ltd.,Consumer Durables,small
+PNBHOUSING,PNB Housing Finance Ltd.,Financial Services,small
+PTCIL,PTC Industries Ltd.,Capital Goods,small
+PVRINOX,PVR INOX Ltd.,Media Entertainment & Publication,small
+PARADEEP,Paradeep Phosphates Ltd.,Chemicals,small
+PWL,Physicswallah Ltd.,Consumer Services,small
+PINELABS,Pine Labs Ltd.,Financial Services,small
+PPLPHARMA,Piramal Pharma Ltd.,Healthcare,small
+POLYMED,Poly Medicure Ltd.,Healthcare,small
+POONAWALLA,Poonawalla Fincorp Ltd.,Financial Services,small
+PFOCUS,Prime Focus Ltd.,Media Entertainment & Publication,small
+PRIVISCL,Privi Speciality Chemicals Ltd.,Chemicals,small
+RRKABEL,R R Kabel Ltd.,Capital Goods,small
+RBLBANK,RBL Bank Ltd.,Financial Services,small
+RHIM,RHI MAGNESITA INDIA LTD.,Capital Goods,small
+RITES,RITES Ltd.,Construction,small
+RAILTEL,Railtel Corporation Of India Ltd.,Telecommunication,small
+RAINBOW,Rainbow Childrens Medicare Ltd.,Healthcare,small
+RKFORGE,Ramkrishna Forgings Ltd.,Automobile and Auto Components,small
+REDINGTON,Redington Ltd.,Services,small
+RPOWER,Reliance Power Ltd.,Power,small
+RUBICON,Rubicon Research Ltd.,Healthcare,small
+SJVN,SJVN Ltd.,Power,small
+SHRIPISTON,SPR Auto Technologies Ltd.,Automobile and Auto Components,small
+SAGILITY,Sagility Ltd.,Information Technology,small
+SAILIFE,Sai Life Sciences Ltd.,Healthcare,small
+SAMMAANCAP,Sammaan Capital Ltd.,Financial Services,small
+SANSERA,Sansera Engineering Ltd.,Automobile and Auto Components,small
+SARDAEN,Sarda Energy and Minerals Ltd.,Metals & Mining,small
+SCHNEIDER,Schneider Electric Infrastructure Ltd.,Capital Goods,small
+SCI,Shipping Corporation of India Ltd.,Services,small
+SHYAMMETL,Shyam Metalics and Energy Ltd.,Capital Goods,small
+SIGNATURE,Signatureglobal (India) Ltd.,Realty,small
+SOBHA,Sobha Ltd.,Realty,small
+SONACOMS,Sona BLW Precision Forgings Ltd.,Automobile and Auto Components,small
+STARHEALTH,Star Health and Allied Insurance Company Ltd.,Financial Services,small
+STLTECH,Sterlite Technologies Ltd.,Telecommunication,small
+SUMICHEM,Sumitomo Chemical India Ltd.,Chemicals,small
+SUNTV,Sun TV Network Ltd.,Media Entertainment & Publication,small
+SWANCORP,Swan Corp Ltd.,Chemicals,small
+SYNGENE,Syngene International Ltd.,Healthcare,small
+SYRMA,Syrma SGS Technology Ltd.,Capital Goods,small
+TBOTEK,TBO Tek Ltd.,Consumer Services,small
+TDPOWERSYS,TD Power Systems Ltd.,Capital Goods,small
+TATACHEM,Tata Chemicals Ltd.,Chemicals,small
+TATAELXSI,Tata Elxsi Ltd.,Information Technology,small
+TATATECH,Tata Technologies Ltd.,Information Technology,small
+TTML,Tata Teleservices (Maharashtra) Ltd.,Telecommunication,small
+TECHNOE,Techno Electric & Engineering Company Ltd.,Construction,small
+TEGA,Tega Industries Ltd.,Capital Goods,small
+TEJASNET,Tejas Networks Ltd.,Telecommunication,small
+TENNIND,Tenneco Clean Air India Ltd.,Automobile and Auto Components,small
+THANGAMAYL,Thangamayil Jewellery Ltd.,Consumer Durables,small
+NIACL,The New India Assurance Company Ltd.,Financial Services,small
+RAMCOCEM,The Ramco Cements Ltd.,Construction Materials,small
+TIMKEN,Timken India Ltd.,Capital Goods,small
+TITAGARH,Titagarh Rail Systems Ltd.,Capital Goods,small
+TARIL,Transformers And Rectifiers (India) Ltd.,Capital Goods,small
+TRIDENT,Trident Ltd.,Textiles,small
+TRITURBINE,Triveni Turbine Ltd.,Capital Goods,small
+UCOBANK,UCO Bank,Financial Services,small
+UTIAMC,UTI Asset Management Company Ltd.,Financial Services,small
+URBANCO,Urban Company Ltd.,Consumer Services,small
+USHAMART,Usha Martin Ltd.,Capital Goods,small
+VTL,Vardhman Textiles Ltd.,Textiles,small
+VISL,Vedanta Iron and Steel Ltd.,Metals & Mining,small
+VOGL,Vedanta Oil and Gas Ltd.,Oil Gas & Consumable Fuels,small
+VEDPOWER,Vedanta Power Ltd.,Power,small
+VIJAYA,Vijaya Diagnostic Centre Ltd.,Healthcare,small
+WELCORP,Welspun Corp Ltd.,Capital Goods,small
+WELSPUNLIV,Welspun Living Ltd.,Textiles,small
+WHIRLPOOL,Whirlpool of India Ltd.,Consumer Durables,small
+WOCKPHARMA,Wockhardt Ltd.,Healthcare,small
+ZFCVINDIA,ZF Commercial Vehicle Control Systems India Ltd.,Automobile and Auto Components,small
+ZEEL,Zee Entertainment Enterprises Ltd.,Media Entertainment & Publication,small
+ZENTEC,Zen Technologies Ltd.,Capital Goods,small
+ZENSARTECH,Zensar Technolgies Ltd.,Information Technology,small
+ZYDUSWELL,Zydus Wellness Ltd.,Fast Moving Consumer Goods,small
+ECLERX,eClerx Services Ltd.,Services,small

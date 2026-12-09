@@ -1,0 +1,33 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Theme tokens (RGB triplets). Light first, dark overrides. */
+:root {
+  --bg: 244 246 249; --surface: 255 255 255; --raised: 248 250 252; --line: 226 232 240;
+  --ink: 15 23 42; --muted: 100 116 139; --faint: 148 163 184;
+  --up: 22 163 74; --down: 220 38 38; --buy: 37 99 235; --sell: 234 88 12; --accent: 79 70 229; --warn: 217 119 6;
+  color-scheme: light;
+}
+.dark {
+  --bg: 9 11 16; --surface: 17 20 27; --raised: 24 28 37; --line: 36 42 54;
+  --ink: 230 233 239; --muted: 139 149 167; --faint: 92 102 120;
+  --up: 34 197 94; --down: 244 63 94; --buy: 59 130 246; --sell: 249 115 22; --accent: 129 140 248; --warn: 245 158 11;
+  color-scheme: dark;
+}
+html, body, #root { height: 100%; }
+body { @apply bg-bg text-ink font-sans antialiased; font-feature-settings: "cv11", "ss01"; }
+.num { font-variant-numeric: tabular-nums; }
+.scroll-thin { scrollbar-width: thin; scrollbar-color: rgb(var(--line)) transparent; }
+.card { @apply bg-surface border border-line rounded-xl; }
+.btn { @apply inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition active:scale-[.98] disabled:opacity-40 disabled:pointer-events-none; }
+.btn-ghost { @apply btn text-muted hover:text-ink hover:bg-raised; }
+.btn-buy { @apply btn bg-buy text-white hover:brightness-110; }
+.btn-sell { @apply btn bg-sell text-white hover:brightness-110; }
+.input { @apply w-full rounded-lg border border-line bg-raised px-3 py-2 text-sm text-ink outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20 num; }
+.label { @apply mb-1 block text-[11px] font-medium uppercase tracking-wide text-muted; }
+.chip { @apply inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold; }
+.seg { @apply flex rounded-lg bg-raised p-0.5 text-xs font-semibold; }
+.seg > button { @apply flex-1 rounded-md px-2.5 py-1.5 text-muted transition; }
+.seg > button[data-on="true"] { @apply bg-surface text-ink shadow-sm; }
+.pb-safe { padding-bottom: env(safe-area-inset-bottom); }

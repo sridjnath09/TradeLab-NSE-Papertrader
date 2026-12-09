@@ -1,0 +1,349 @@
+"""FastAPI server for the trading web app: JSON API under /api, live prices over /ws, and the built React app at /.
+
+Run locally (from backend/):  .venv/bin/uvicorn api.main:app --port 8000 --reload
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import pathlib
+import time
+from contextlib import asynccontextmanager
+
+from fastapi import Body, Depends, FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.staticfiles import StaticFiles
+
+import engine
+import market
+from api import analysis, auth, instruments as ins, live, scanner_api, trading
+from scanner import data
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+os.environ.setdefault("TZ", "Asia/Kolkata")
+time.tzset()
+DIST = pathlib.Path(os.environ.get("FRONTEND_DIST") or pathlib.Path(__file__).resolve().parents[2] / "frontend" / "dist")
+WATCH_DEFAULT = ["NIFTY 50", "BANK NIFTY", "SENSEX", "RELIANCE", "HDFCBANK", "INFY", "CRUDEOIL", "NATURALGAS", "GOLD"]
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    live.start()
+    yield
+
+
+app = FastAPI(title="Upstox Trader", lifespan=lifespan, docs_url=None, redoc_url=None)
+app.add_middleware(GZipMiddleware, minimum_size=1000)
+
+
+# ---------------- auth ----------------
+def _authed(token: str | None) -> bool:
+    if not auth.configured():
+        return os.environ.get("ALLOW_OPEN") == "1"          # never run open unless explicitly asked (local testing)
+    return auth.check_token(token) is not None
+
+
+def require(request: Request):
+    if not _authed(request.cookies.get(auth.COOKIE)):
+        raise HTTPException(401, "Sign in required")
+
+
+@app.post("/api/login")
+def login(request: Request, response: Response, body: dict = Body(...)):
+    wait = auth.locked_for()
+    if wait:
+        raise HTTPException(429, f"Too many failed attempts. Try again in {wait // 60 + 1} min.")
+    if not auth.check_login(body.get("username", ""), body.get("password", "")):
+        auth.record_fail()
+        time.sleep(1)
+        raise HTTPException(401, "Wrong username or password.")
+    token, exp = auth.make_token(body["username"].strip())
+    https = request.headers.get("x-forwarded-proto", request.url.scheme) == "https"
+    # SameSite=None (HTTPS only) so the cookie also works when Hugging Face shows the app inside its own page
+    response.set_cookie(auth.COOKIE, token, expires=int(exp), httponly=True, secure=https,
+                        samesite="none" if https else "lax", path="/")
+    return dict(ok=True, expires=exp)
+
+
+@app.post("/api/logout")
+def logout(request: Request, response: Response):
+    https = request.headers.get("x-forwarded-proto", request.url.scheme) == "https"
+    response.delete_cookie(auth.COOKIE, path="/", secure=https, samesite="none" if https else "lax")
+    return dict(ok=True)
+
+
+@app.get("/api/me")
+def me(request: Request):
+    exp = auth.check_token(request.cookies.get(auth.COOKIE))
+    if not _authed(request.cookies.get(auth.COOKIE)):
+        return dict(authed=False, configured=auth.configured())
+    return dict(authed=True, user=market.env_value("APP_USER") or "you", expires=exp)
+
+
+# ---------------- market data ----------------
+@app.get("/api/instruments", dependencies=[Depends(require)])
+def instruments():
+    u = ins.uni()
+    return [dict(symbol=r.symbol, name=r.name, segment=r.segment, key=r.key, fno=bool(r.fno)) for r in u.itertuples()]
+
+
+@app.get("/api/quotes", dependencies=[Depends(require)])
+def quotes(keys: str):
+    return live.quotes(keys.split(","))
+
+
+@app.get("/api/analyze", dependencies=[Depends(require)])
+def analyze(symbol: str, tf: str = "D"):
+    r = ins.row(symbol)
+    if not r:
+        raise HTTPException(404, "Unknown instrument")
+    if tf not in analysis.TFS:
+        raise HTTPException(400, "Unknown timeframe")
+    out = analysis.analyze(r["key"], tf)
+    out["instrument"] = r
+    return out
+
+
+@app.get("/api/status", dependencies=[Depends(require)])
+def status():
+    return dict(feed=live.feed_status(), nse_open=market.market_open("NSE"), mcx_open=market.market_open("MCX"),
+                api_used_min=data.LIMIT.used(60), api_used_30m=data.LIMIT.used(1800), budget_ok=data.LIMIT.budget_ok())
+
+
+# ---------------- watchlist ----------------
+def _watchlist() -> list[str]:
+    try:
+        wl = json.loads(engine.kv_get("watchlist") or "null")
+    except ValueError:
+        wl = None
+    return wl if isinstance(wl, list) else list(WATCH_DEFAULT)
+
+
+@app.get("/api/watchlist", dependencies=[Depends(require)])
+def watchlist():
+    rows = [ins.row(s) for s in _watchlist()]
+    return [r for r in rows if r]
+
+
+@app.put("/api/watchlist", dependencies=[Depends(require)])
+def save_watchlist(symbols: list[str] = Body(...)):
+    valid = [s for s in dict.fromkeys(symbols) if ins.row(s)][:100]
+    engine.kv_set("watchlist", json.dumps(valid))
+    return watchlist()
+
+
+@app.get("/api/watchlist/signals", dependencies=[Depends(require)])
+def watchlist_signals():
+    rows = [r for r in (ins.row(s) for s in _watchlist()) if r]
+    intra = analysis.intraday_scores([r["key"] for r in rows])
+    out = {}
+    for r in rows:
+        d = analysis.daily_signal(r["key"])
+        i = intra.get(r["key"], {})
+        out[r["symbol"]] = dict(D=d["D"], H1=i.get("1h"), M15=i.get("15m"))
+    return out
+
+
+# ---------------- trading ----------------
+def _err(e: Exception):
+    raise HTTPException(400, str(e))
+
+
+@app.get("/api/orderpad", dependencies=[Depends(require)])
+def orderpad(symbol: str):
+    try:
+        return trading.pad(symbol)
+    except trading.OrderError as e:
+        _err(e)
+
+
+@app.get("/api/chain", dependencies=[Depends(require)])
+def chain(key: str, expiry: str):
+    return trading.option_chain(key, expiry)
+
+
+@app.get("/api/margin", dependencies=[Depends(require)])
+def margin(key: str, lot: int, product: str, side: str):
+    return dict(margin_per_lot=ins.fut_margin(key, lot, product, side))
+
+
+@app.post("/api/orders", dependencies=[Depends(require)])
+def place_order(body: dict = Body(...)):
+    try:
+        o = trading.place(body)
+    except trading.OrderError as e:
+        _err(e)
+    if o["status"] == "FILLED":
+        live.add_event(f"{'Bought' if o['side'] == 'BUY' else 'Sold'} {o['symbol']} × {o['qty']} @ {o['fill_price']:.2f}")
+    elif o["status"] == "PENDING":
+        live.add_event(f"Limit {o['side']} {o['symbol']} × {o['qty']} @ {o['limit_price']:.2f} placed")
+    return o
+
+
+@app.get("/api/portfolio", dependencies=[Depends(require)])
+def portfolio():
+    return trading.portfolio()
+
+
+@app.get("/api/orders", dependencies=[Depends(require)])
+def orders():
+    return [trading._clean(o) for o in engine.orders()[:300]]
+
+
+@app.delete("/api/orders/{oid}", dependencies=[Depends(require)])
+def cancel(oid: int):
+    engine.cancel_order(oid)
+    return dict(ok=True)
+
+
+@app.post("/api/positions/{pid}/exit", dependencies=[Depends(require)])
+def exit_position(pid: int):
+    try:
+        return trading.exit_position(pid)
+    except trading.OrderError as e:
+        _err(e)
+
+
+@app.patch("/api/positions/{pid}", dependencies=[Depends(require)])
+def modify(pid: int, body: dict = Body(...)):
+    engine.modify_position(pid, body.get("sl") or None, body.get("target") or None, body.get("trail_pct") or None)
+    return dict(ok=True)
+
+
+@app.get("/api/history", dependencies=[Depends(require)])
+def history():
+    return trading.history()
+
+
+@app.get("/api/settings", dependencies=[Depends(require)])
+def settings():
+    return dict(square_off=live.setting("square_off"), allow_off_hours=live.setting("allow_off_hours"))
+
+
+@app.put("/api/settings", dependencies=[Depends(require)])
+def save_settings(body: dict = Body(...)):
+    for k in ("square_off", "allow_off_hours"):
+        if k in body:
+            engine.kv_set(k, "1" if body[k] else "0")
+    return settings()
+
+
+@app.post("/api/account/reset", dependencies=[Depends(require)])
+def reset(body: dict = Body(...)):
+    cap = float(body.get("capital") or 0)
+    if not 10_000 <= cap <= 100_000_000:
+        raise HTTPException(400, "Capital must be between ₹10,000 and ₹10 crore")
+    engine.reset(cap)
+    live.add_event(f"Account reset to ₹{cap:,.0f}")
+    return trading.portfolio()
+
+
+@app.get("/api/events", dependencies=[Depends(require)])
+def events(since: int = 0):
+    return live.events_since(since)
+
+
+# ---------------- scanner / options / OI / news ----------------
+def _bad(fn, *a, **kw):
+    try:
+        return fn(*a, **kw)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/api/scan", dependencies=[Depends(require)])
+def scan(seg: str = "Stock", intraday: bool = True, force: bool = False):
+    return _bad(scanner_api.scan_payload, seg, intraday, force)
+
+
+@app.post("/api/scan/intraday", dependencies=[Depends(require)])
+def scan_intraday(body: dict = Body(...)):
+    return scanner_api.intraday_fill(body.get("seg", "Stock"), body.get("symbols") or [], bool(body.get("intraday", True)))
+
+
+@app.get("/api/focus", dependencies=[Depends(require)])
+def focus(intraday: bool = True):
+    return scanner_api.focus(intraday)
+
+
+@app.get("/api/options/symbols", dependencies=[Depends(require)])
+def option_symbols(seg: str = "Index"):
+    return scanner_api.option_symbols(seg)
+
+
+@app.get("/api/options", dependencies=[Depends(require)])
+def options(symbol: str, expiry: str | None = None, width: int = 10):
+    return _bad(scanner_api.options, symbol, expiry, max(4, min(width, 25)))
+
+
+@app.get("/api/oichange", dependencies=[Depends(require)])
+def oi_change(symbol: str, expiry: str | None = None, window: str = "Yesterday", width: int = 10):
+    return _bad(scanner_api.oi_change, symbol, expiry, window, max(4, min(width, 25)))
+
+
+@app.get("/api/news", dependencies=[Depends(require)])
+def news(symbol: str | None = None):
+    return scanner_api.news_items(symbol)
+
+
+# ---------------- live prices over WebSocket ----------------
+@app.websocket("/ws")
+async def ws(sock: WebSocket):
+    if not _authed(sock.cookies.get(auth.COOKIE)):
+        await sock.close(code=4401)
+        return
+    await sock.accept()
+    subs: set[str] = set(live.INDEX_KEYS.values())
+    last: dict[str, tuple] = {}
+    seq = live.last_seq()
+
+    async def reader():
+        nonlocal subs
+        while True:
+            msg = json.loads(await sock.receive_text())
+            if "sub" in msg:
+                subs = set(live.INDEX_KEYS.values()) | {k for k in msg["sub"] if isinstance(k, str)}
+                subs = set(list(subs)[:600])
+                last.clear()
+
+    task = asyncio.create_task(reader())
+    try:
+        while not task.done():
+            keys = list(subs)
+            q = await asyncio.to_thread(live.quotes, keys)
+            changed = {}
+            for k, v in q.items():
+                sig = (v.get("ltp"), v.get("bid"), v.get("ask"), v.get("prev_close"))
+                if last.get(k) != sig:
+                    last[k] = sig
+                    changed[k] = v
+            if changed:
+                await sock.send_text(json.dumps(dict(t="q", d=changed), default=str))
+            ev = live.events_since(seq)
+            if ev:
+                seq = ev[-1]["seq"]
+                await sock.send_text(json.dumps(dict(t="ev", d=ev)))
+            await asyncio.sleep(1.0)
+    except (WebSocketDisconnect, RuntimeError):
+        pass
+    finally:
+        task.cancel()
+
+
+# ---------------- the React app ----------------
+if DIST.exists():
+    app.mount("/assets", StaticFiles(directory=DIST / "assets"), name="assets")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def spa(path: str):
+        f = DIST / path
+        if path and f.is_file() and DIST in f.resolve().parents:
+            return FileResponse(f)
+        return FileResponse(DIST / "index.html", headers={"Cache-Control": "no-cache"})
+else:
+    @app.get("/", include_in_schema=False)
+    def root():
+        return JSONResponse(dict(ok=True, note="Frontend not built yet: run `npm run build` in frontend/"))
