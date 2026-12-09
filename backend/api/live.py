@@ -182,6 +182,8 @@ _engine_thread: threading.Thread | None = None
 
 def start():
     global _engine_thread
+    import cachesync
+    cachesync.restore()                                 # hosted: daily candles from before the restart
     engine.init()
     feed()
     if _engine_thread is None or not _engine_thread.is_alive():

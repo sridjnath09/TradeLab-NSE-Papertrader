@@ -1,13 +1,3 @@
----
-title: Upstox Trader
-emoji: 📈
-colorFrom: indigo
-colorTo: green
-sdk: docker
-app_port: 7860
-pinned: false
----
-
 # Upstox Trader (paper)
 
 Broker-style paper trading desk with chart analysis, built on Upstox market data. **Paper trading only:** orders go to a
@@ -29,7 +19,7 @@ This is analysis, not financial advice.
 | `backend/api/` | FastAPI server: auth, live prices, analysis, trading routes |
 | `backend/engine.py`, `market.py`, `scanner/` | Paper engine, Upstox market data, technical analysis (shared with the Streamlit app) |
 | `frontend/` | React + TypeScript + Tailwind, TradingView Lightweight Charts |
-| `Dockerfile` | One image for Hugging Face Spaces (port 7860) |
+| `Dockerfile`, `render.yaml` | One Docker image; Render free web service (Singapore) |
 
 ## Run locally
 
@@ -42,9 +32,14 @@ cd .. && ./dev.sh          # API :8000 + React dev server :5173
 Settings are read from the environment, else from `.env` in this folder or the folder above it:
 `upstox_api` or `UPSTOX_ACCESS_TOKEN` (market data), `APP_USER` and `APP_PASSWORD_HASH` (login).
 
-## Hosting (Hugging Face Space, private)
+## Hosting (Render, free plan)
 
-Set these as **Space secrets**: `UPSTOX_ACCESS_TOKEN`, `APP_USER`, `APP_PASSWORD_HASH`. The Space's disk is wiped on
-restart, so to keep the paper account also set `GCS_DB_BUCKET` and `GCP_SA_KEY_JSON` (the database is backed up to
-Google Cloud Storage as `paper_trades_web.db`, separate from the Streamlit app's copy). Optional: `INITIAL_CAPITAL`
-(default ₹10,00,000).
+`render.yaml` defines the service; every push to `main` redeploys it. In the Render dashboard set one secret,
+`GCP_SA_KEY_JSON` (the `paper-reader` service-account key). With it the app reads `upstox_api`, `APP_USER` and
+`APP_PASSWORD_HASH` from Google Secret Manager (project `upstox-paper-znbf5`) and backs up to the
+`upstox-paper-znbf5-db` bucket: the paper account as `paper_trades_web.db` (separate from the Streamlit app's copy)
+and the daily-candle cache under `web-cache/`, because the free plan's disk is wiped whenever it sleeps.
+
+The free service sleeps after ~15 minutes without visitors and takes about a minute to wake. On waking, stops and
+targets that would have triggered meanwhile are replayed from 1-minute candles (`catchup.py`).
+Optional: `INITIAL_CAPITAL` (default ₹10,00,000).

@@ -1,4 +1,4 @@
-# One container for Hugging Face Spaces: builds the React app, then runs the FastAPI server that serves it.
+# One container (Render, or any Docker host): builds the React app, then runs the FastAPI server that serves it.
 FROM node:22-slim AS web
 WORKDIR /web
 COPY frontend/package.json frontend/package-lock.json ./
@@ -17,5 +17,6 @@ COPY --chown=user backend/ backend/
 COPY --from=web --chown=user /web/dist frontend/dist
 USER user
 WORKDIR /app/backend
-EXPOSE 7860
-CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "7860", "--proxy-headers", "--forwarded-allow-ips", "*"]
+EXPOSE 10000
+# the host sets PORT (Render: 10000)
+CMD exec uvicorn api.main:app --host 0.0.0.0 --port ${PORT:-10000} --proxy-headers --forwarded-allow-ips '*' 

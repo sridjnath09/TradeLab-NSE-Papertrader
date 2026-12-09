@@ -1,0 +1,20 @@
+# Render Blueprint: one free web service built from the Dockerfile, redeployed on every push to main.
+# Secrets (the Upstox token, login) are read from Google Secret Manager with the service-account key below.
+services:
+  - type: web
+    name: upstox-trader-web
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    autoDeploy: true
+    healthCheckPath: /api/health
+    envVars:
+      - key: GCP_SECRET_PROJECT
+        value: upstox-paper-znbf5
+      - key: GCS_DB_BUCKET
+        value: upstox-paper-znbf5-db
+      - key: GCS_DB_OBJECT
+        value: paper_trades_web.db
+      - key: GCP_SA_KEY_JSON
+        sync: false          # paste the service-account key JSON in the Render dashboard

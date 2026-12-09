@@ -156,6 +156,8 @@ def _save_store(store: dict):
     tmp.replace(STORE)
     for old in CACHE.glob("daily_2*.pkl"):
         old.unlink(missing_ok=True)
+    import cachesync                                   # hosted: keep a copy across restarts
+    cachesync.changed(STORE.name)
 
 
 def _bulk_daily_bars(keys: list[str]) -> dict[str, list[tuple]]:

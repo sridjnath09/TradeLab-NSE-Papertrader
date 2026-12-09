@@ -39,6 +39,11 @@ app = FastAPI(title="Upstox Trader", lifespan=lifespan, docs_url=None, redoc_url
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 
+@app.get("/api/health", include_in_schema=False)
+def health():
+    return dict(ok=True)
+
+
 # ---------------- auth ----------------
 def _authed(token: str | None) -> bool:
     if not auth.configured():

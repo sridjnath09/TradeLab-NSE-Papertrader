@@ -109,6 +109,8 @@ def stitch(key: str, live: pd.DataFrame, days: int = 610) -> pd.DataFrame:
                 tmp = STORE.with_suffix(".tmp")
                 tmp.write_bytes(pickle.dumps(store))
                 tmp.replace(STORE)
+                import cachesync                       # hosted: keep a copy across restarts
+                cachesync.changed(STORE.name)
         parts, lo = [], pd.Timestamp(start)
         for e in past:                                           # each contract only while it was the front month
             df = store.get((root, e))
