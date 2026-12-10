@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Download, Loader2, Newspaper, RefreshCw } from "lucide-react";
+import { Building2, ChevronDown, Download, Flame, Landmark, Loader2, Newspaper, RefreshCw } from "lucide-react";
 import clsx from "clsx";
 import { api } from "../lib/api";
 import { BUILDUPS, BUILDUP_DIR, type ScanRow, type Seg, useScan, useScanUI } from "../lib/scan";
@@ -17,9 +17,13 @@ import { CycleView } from "./CycleView";
 import { UOAView } from "./UOAView";
 import { TrapsView } from "./TrapsView";
 
-const TABS: [string, string][] = [["top", "Top ideas"], ["setups", "Breakouts"], ["screener", "Screener"],
-  ["futoi", "Futures OI"], ["cycle", "Build-up cycle"], ["options", "Option chain"], ["oichange", "OI change"], ["triggers", "OI triggers"],
-  ["uoa", "Unusual activity"], ["traps", "Traps"], ["straddle", "Straddle"]];
+const LABEL: Record<string, string> = { top: "Top ideas", setups: "Breakouts", screener: "Screener", futoi: "Futures OI",
+  cycle: "Build-up cycle", options: "Option chain", oichange: "OI change", triggers: "OI triggers", uoa: "Unusual activity",
+  traps: "Traps", straddle: "Straddle" };
+const TAB_GROUPS: [string, string[]][] = [["Scans", ["top", "setups", "screener"]],
+  ["F&O tools", ["futoi", "cycle", "options", "oichange", "triggers", "uoa", "traps", "straddle"]]];
+const NSE_ONLY = ["cycle", "triggers", "uoa", "traps", "straddle"];
+const MARKETS: [Seg, string, typeof Landmark][] = [["Index", "Indices", Landmark], ["Stock", "Stocks", Building2], ["Commodity", "MCX", Flame]];
 const TOOL_TABS: Record<string, () => JSX.Element> = { options: OptionsView, oichange: OIChangeView, triggers: TriggersView,
   straddle: StraddleView, cycle: CycleView, uoa: UOAView, traps: TrapsView };
 const FOCUS = ["NIFTY 50", "SENSEX", "BANK NIFTY"];
@@ -42,24 +46,42 @@ export function Scanner() {
   return (
     <div className="flex min-h-full">
       <div className="min-w-0 flex-1 space-y-4 p-4 lg:p-5">
-        {/* universe + tabs */}
+        {/* market (what to scan) on its own row, views below as an underlined tab bar */}
         <div className="flex flex-wrap items-center gap-3">
-          <div className="seg">
-            {(["Index", "Stock", "Commodity"] as Seg[]).map((s) => (
-              <button key={s} data-on={seg === s} onClick={() => setSeg(s)} className="!px-4">{s === "Commodity" ? "MCX" : s === "Index" ? "Indices" : "Stocks"}</button>
+          <span className="hidden text-[11px] font-semibold uppercase tracking-wider text-muted sm:inline">Market</span>
+          <div className="flex rounded-xl border border-line bg-surface p-1 shadow-sm">
+            {MARKETS.map(([s, lab, Icon]) => (
+              <button key={s} onClick={() => setSeg(s)}
+                className={clsx("flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition sm:px-4",
+                  seg === s ? "bg-accent text-white shadow" : "text-muted hover:bg-raised hover:text-ink")}>
+                <Icon size={15} />{lab}
+              </button>
             ))}
           </div>
-          <div className="scroll-thin order-last -mx-1 flex w-full min-w-0 gap-1 overflow-x-auto px-1 md:order-none md:w-auto md:flex-1">
-            {TABS.map(([k, lab]) => (
-              <button key={k} onClick={() => setTab(k)} className={clsx("whitespace-nowrap rounded-lg px-3 py-1.5 text-[13px] font-semibold transition",
-                tab === k ? "bg-accent/15 text-accent" : "text-muted hover:bg-raised hover:text-ink")}>{lab}</button>
-            ))}
-          </div>
-          <div className="ml-auto flex items-center gap-1 md:ml-0">
+          <div className="ml-auto flex items-center">
             <ScanStatus asof={data?.asof} busy={data?.busy} apiMin={data?.api_min} throttled={data?.throttled_until} />
             <button className="btn-ghost p-2" title="Re-scan now" onClick={refresh}><RefreshCw size={16} className={data?.busy ? "animate-spin" : ""} /></button>
             <button className={clsx("btn-ghost hidden p-2 2xl:inline-flex", news && "text-accent")} title="News" onClick={toggleNews}><Newspaper size={16} /></button>
           </div>
+        </div>
+        <div className="scroll-thin -mx-1 flex items-end gap-5 overflow-x-auto border-b border-line px-1">
+          {TAB_GROUPS.map(([g, keys]) => (
+            <div key={g} className="flex shrink-0 flex-col">
+              <span className="px-2 text-[9.5px] font-bold uppercase tracking-wider text-faint">{g}</span>
+              <div className="flex">
+                {keys.map((k) => {
+                  const na = seg === "Commodity" && NSE_ONLY.includes(k);
+                  return (
+                    <button key={k} onClick={() => setTab(k)} title={na ? "NSE/BSE only: switch Market to Indices or Stocks" : undefined}
+                      className={clsx("-mb-px whitespace-nowrap border-b-2 px-2.5 pb-2 pt-1 text-[13px] font-semibold transition",
+                        tab === k ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink", na && "opacity-40")}>
+                      {LABEL[k]}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </div>
 
         {Tool ? <Tool />

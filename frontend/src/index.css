@@ -19,15 +19,17 @@ html, body, #root { height: 100%; }
 body { @apply bg-bg text-ink font-sans antialiased; font-feature-settings: "cv11", "ss01"; }
 .num { font-variant-numeric: tabular-nums; }
 .scroll-thin { scrollbar-width: thin; scrollbar-color: rgb(var(--line)) transparent; }
-.card { @apply bg-surface border border-line rounded-xl; }
-.btn { @apply inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition active:scale-[.98] disabled:opacity-40 disabled:pointer-events-none; }
-.btn-ghost { @apply btn text-muted hover:text-ink hover:bg-raised; }
-.btn-buy { @apply btn bg-buy text-white hover:brightness-110; }
-.btn-sell { @apply btn bg-sell text-white hover:brightness-110; }
-.input { @apply w-full rounded-lg border border-line bg-raised px-3 py-2 text-sm text-ink outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20 num; }
-.label { @apply mb-1 block text-[11px] font-medium uppercase tracking-wide text-muted; }
-.chip { @apply inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold; }
-.seg { @apply flex rounded-lg bg-raised p-0.5 text-xs font-semibold; }
-.seg > button { @apply flex-1 rounded-md px-2.5 py-1.5 text-muted transition; }
-.seg > button[data-on="true"] { @apply bg-surface text-ink shadow-sm; }
+@layer components {
+  .card { @apply bg-surface border border-line rounded-xl; }
+  .btn { @apply inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition active:scale-[.98] disabled:opacity-40 disabled:pointer-events-none; }
+  .btn-ghost { @apply btn text-muted hover:text-ink hover:bg-raised; }
+  .btn-buy { @apply btn bg-buy text-white hover:brightness-110; }
+  .btn-sell { @apply btn bg-sell text-white hover:brightness-110; }
+  .input { @apply w-full rounded-lg border border-line bg-raised px-3 py-2 text-sm text-ink outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20 num; }
+  .label { @apply mb-1 block text-[11px] font-medium uppercase tracking-wide text-muted; }
+  .chip { @apply inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold; }
+  .seg { @apply flex rounded-lg bg-raised p-0.5 text-xs font-semibold; }
+  .seg > button { @apply flex-1 rounded-md px-2.5 py-1.5 text-muted transition; }
+  .seg > button[data-on="true"] { @apply bg-surface text-ink shadow-sm; }
+}
 .pb-safe { padding-bottom: env(safe-area-inset-bottom); }

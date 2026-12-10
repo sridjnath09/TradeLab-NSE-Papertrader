@@ -6,6 +6,7 @@ import { api } from "../lib/api";
 import { onEvent, useLive, useQuotes } from "../lib/live";
 import { type Route, useRoute, useTheme, useUI } from "../lib/ui";
 import { usePortfolio } from "../lib/portfolio";
+import type { Instrument } from "../lib/types";
 import { inrShort, inrSigned, pct, px, tone } from "../lib/format";
 import { Markets } from "../pages/Markets";
 import { Portfolio } from "../pages/Portfolio";
@@ -43,20 +44,19 @@ export function Shell({ onLogout }: { onLogout: () => void }) {
   return (
     <div className="flex h-full flex-col">
       <header className="z-20 flex h-14 shrink-0 items-center gap-3 border-b border-line bg-surface px-3 lg:px-4">
-        <div className="flex items-center gap-2 pr-2">
+        <div className="flex shrink-0 items-center gap-2 pr-1">
           <img src="/icon.svg" className="h-7 w-7" alt="" />
           <span className="hidden text-[15px] font-bold tracking-tight sm:block">Trader</span>
           <span className="chip bg-warn/15 text-warn">PAPER</span>
         </div>
-        <nav className="hidden items-center gap-1 lg:flex">
+        <nav className="hidden shrink-0 items-center gap-0.5 lg:flex">
           {NAV.map(([r, lab]) => (
-            <button key={r} onClick={() => go(r)} className={clsx("rounded-lg px-3 py-1.5 text-sm font-semibold transition", route === r ? "bg-raised text-ink" : "text-muted hover:text-ink")}>{lab}</button>
+            <button key={r} onClick={() => go(r)} className={clsx("rounded-lg px-2.5 py-1.5 text-sm font-semibold transition xl:px-3", route === r ? "bg-raised text-ink" : "text-muted hover:text-ink")}>{lab}</button>
           ))}
         </nav>
-        <Tickers />
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto flex shrink-0 items-center gap-1">
           {pf && (
-            <button onClick={() => go("portfolio")} className="mr-1 hidden rounded-lg px-2.5 py-1 text-right hover:bg-raised md:block">
+            <button onClick={() => go("portfolio")} className="mr-1 hidden shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1 text-right hover:bg-raised md:block">
               <div className="num text-[13px] font-bold">{inrShort(pf.account.equity)}</div>
               <div className={clsx("num text-[10px]", tone(pf.account.open_pnl))}>{inrSigned(pf.account.open_pnl)} open</div>
             </button>
@@ -67,6 +67,7 @@ export function Shell({ onLogout }: { onLogout: () => void }) {
           <button className="btn-ghost p-2" title="Sign out" onClick={onLogout}><LogOut size={17} /></button>
         </div>
       </header>
+      <Tickers />
 
       <main className="min-h-0 flex-1 overflow-y-auto">
         {route === "markets" && <Markets />}
@@ -91,17 +92,33 @@ export function Shell({ onLogout }: { onLogout: () => void }) {
   );
 }
 
+const SYMBOL_OF: Record<string, string> = { NIFTY: "NIFTY 50", SENSEX: "SENSEX", BANKNIFTY: "BANK NIFTY", CRUDE: "CRUDEOIL", NATGAS: "NATURALGAS" };
+const COMMODITIES: [string, string][] = [["CRUDE", "CRUDEOIL"], ["NATGAS", "NATURALGAS"]];
+
 function Tickers() {
   const quotes = useQuotes((s) => s.quotes);
+  const { setSymbol } = useUI();
+  const [, go] = useRoute();
+  // MCX: the front-month contract the app charts (it rolls on expiry day, like TradingView's "1!")
+  const { data: all = [] } = useQuery({ queryKey: ["instruments"], queryFn: () => api.get<Instrument[]>("/api/instruments"), staleTime: 3600_000 });
+  const mcx: [string, string][] = COMMODITIES.flatMap(([n, sym]) => {
+    const k = all.find((x) => x.symbol === sym)?.key;
+    return k ? [[n, k] as [string, string]] : [];
+  });
+  useLive(mcx.map(([, k]) => k));
   return (
-    <div className="scroll-thin hidden min-w-0 items-center gap-4 overflow-x-auto px-2 md:flex">
-      {INDICES.map(([n, k]) => {
+    <div className="scroll-thin flex h-8 shrink-0 items-center gap-5 overflow-x-auto border-b border-line bg-surface px-3 lg:px-4">
+      {[...INDICES, ...mcx].map(([n, k], i) => {
         const q = quotes[k];
+        const sym = SYMBOL_OF[n];
         return (
-          <div key={k} className="shrink-0 leading-tight">
-            <div className="text-[10px] font-semibold text-muted">{n}</div>
-            <div className="num text-[12px] font-semibold">{px(q?.ltp)} <span className={tone(q?.chg_pct)}>{pct(q?.chg_pct)}</span></div>
-          </div>
+          <button key={k} disabled={!sym} onClick={() => { if (sym) { setSymbol(sym); go("markets"); } }}
+            title={sym ? `Open ${sym} chart` : undefined}
+            className={clsx("flex shrink-0 items-baseline gap-1.5 whitespace-nowrap rounded px-1 text-[12px]", sym && "hover:bg-raised", i === INDICES.length && "border-l border-line pl-5")}>
+            <span className="text-[10.5px] font-semibold text-muted">{n}</span>
+            <span className="num font-semibold">{px(q?.ltp)}</span>
+            <span className={clsx("num text-[11px]", tone(q?.chg_pct))}>{pct(q?.chg_pct)}</span>
+          </button>
         );
       })}
     </div>
