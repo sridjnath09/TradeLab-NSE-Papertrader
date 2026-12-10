@@ -4,8 +4,8 @@ import { fmtOI } from "../lib/scan";
 
 type Row = { strike: number; call: number | null; put: number | null; note?: string };
 
-/** Calls vs puts per strike as grouped vertical bars around a zero line (OI change can be negative).
- *  Calls = red (resistance side), puts = green (support side), the market convention for option OI. */
+/** Puts vs calls per strike as grouped vertical bars around a zero line (OI change can be negative).
+ *  Puts = green (support), drawn first; calls = red (resistance), the market convention for option OI. */
 export function StrikeBars({ rows, spot, atm, height = 260, callLabel = "Call", putLabel = "Put" }: {
   rows: Row[]; spot?: number; atm?: number; height?: number; callLabel?: string; putLabel?: string;
 }) {
@@ -28,8 +28,8 @@ export function StrikeBars({ rows, spot, atm, height = 260, callLabel = "Call", 
   return (
     <div className="relative">
       <div className="mb-2 flex items-center gap-4 text-[11px] text-muted">
-        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-down/80" />{callLabel}</span>
         <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-up/80" />{putLabel}</span>
+        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-down/80" />{callLabel}</span>
         {spot != null && <span className="flex items-center gap-1.5"><span className="h-3 w-px border-l border-dashed border-accent" />spot {spot.toLocaleString("en-IN")}</span>}
       </div>
       <div ref={box} className="scroll-thin overflow-x-auto">
@@ -42,8 +42,8 @@ export function StrikeBars({ rows, spot, atm, height = 260, callLabel = "Call", 
             return (
               <g key={r.strike} onMouseEnter={() => setHover(i)}>
                 <rect x={x0} y={padT} width={bw} height={ih} className={clsx(hover === i ? "fill-raised" : isAtm ? "fill-accent/10" : "fill-transparent")} />
-                <rect x={x0 + bw / 2 - gw - 1} y={Math.min(y(c), y(0))} width={gw} height={Math.max(1, Math.abs(y(c) - y(0)))} rx={2} className="fill-down/80" />
-                <rect x={x0 + bw / 2 + 1} y={Math.min(y(p), y(0))} width={gw} height={Math.max(1, Math.abs(y(p) - y(0)))} rx={2} className="fill-up/80" />
+                <rect x={x0 + bw / 2 - gw - 1} y={Math.min(y(p), y(0))} width={gw} height={Math.max(1, Math.abs(y(p) - y(0)))} rx={2} className="fill-up/80" />
+                <rect x={x0 + bw / 2 + 1} y={Math.min(y(c), y(0))} width={gw} height={Math.max(1, Math.abs(y(c) - y(0)))} rx={2} className="fill-down/80" />
                 {(i % Math.ceil(n / 14) === 0 || isAtm) && (
                   <text x={x0 + bw / 2} y={H - 8} textAnchor="middle" className={clsx("text-[10px]", isAtm ? "fill-accent font-bold" : "fill-faint")}>{r.strike.toLocaleString("en-IN")}</text>
                 )}
@@ -61,8 +61,8 @@ export function StrikeBars({ rows, spot, atm, height = 260, callLabel = "Call", 
       {h && (
         <div className="pointer-events-none absolute right-2 top-7 rounded-lg border border-line bg-surface px-3 py-2 text-xs shadow-pop">
           <div className="mb-1 font-semibold">Strike {h.strike.toLocaleString("en-IN")}</div>
-          <div className="flex justify-between gap-4"><span className="text-muted">{callLabel}</span><span className="num font-semibold text-down">{fmtOI(h.call)}</span></div>
           <div className="flex justify-between gap-4"><span className="text-muted">{putLabel}</span><span className="num font-semibold text-up">{fmtOI(h.put)}</span></div>
+          <div className="flex justify-between gap-4"><span className="text-muted">{callLabel}</span><span className="num font-semibold text-down">{fmtOI(h.call)}</span></div>
           {h.note && <div className="mt-1 text-[11px] text-muted">{h.note}</div>}
         </div>
       )}
