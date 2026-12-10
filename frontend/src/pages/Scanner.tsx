@@ -11,9 +11,17 @@ import { FocusCards } from "../components/FocusCards";
 import { NewsPanel } from "../components/NewsPanel";
 import { OptionsView } from "./OptionsView";
 import { OIChangeView } from "./OIChangeView";
+import { TriggersView } from "./TriggersView";
+import { StraddleView } from "./StraddleView";
+import { CycleView } from "./CycleView";
+import { UOAView } from "./UOAView";
+import { TrapsView } from "./TrapsView";
 
-const TABS: [string, string][] = [["top", "Top ideas"], ["setups", "Breakouts & reversals"], ["screener", "Screener"],
-  ["futoi", "Futures OI"], ["options", "Option chain"], ["oichange", "OI change"]];
+const TABS: [string, string][] = [["top", "Top ideas"], ["setups", "Breakouts"], ["screener", "Screener"],
+  ["futoi", "Futures OI"], ["cycle", "Build-up cycle"], ["options", "Option chain"], ["oichange", "OI change"], ["triggers", "OI triggers"],
+  ["uoa", "Unusual activity"], ["traps", "Traps"], ["straddle", "Straddle"]];
+const TOOL_TABS: Record<string, () => JSX.Element> = { options: OptionsView, oichange: OIChangeView, triggers: TriggersView,
+  straddle: StraddleView, cycle: CycleView, uoa: UOAView, traps: TrapsView };
 const FOCUS = ["NIFTY 50", "SENSEX", "BANK NIFTY"];
 
 export function Scanner() {
@@ -29,7 +37,7 @@ export function Scanner() {
     window.setTimeout(() => qc.invalidateQueries({ queryKey: ["scan", seg] }), 8000);
   };
   const rows = data?.rows || [];
-  const chainTab = tab === "options" || tab === "oichange";
+  const Tool = TOOL_TABS[tab];
 
   return (
     <div className="flex min-h-full">
@@ -54,7 +62,7 @@ export function Scanner() {
           </div>
         </div>
 
-        {chainTab ? (tab === "options" ? <OptionsView /> : <OIChangeView />)
+        {Tool ? <Tool />
           : isLoading || data?.status === "loading" ? <Loading seg={seg} />
           : tab === "top" ? <TopIdeas rows={rows} seg={seg} />
           : tab === "setups" ? <SetupGroups rows={rows} seg={seg} />
@@ -108,7 +116,8 @@ function TopIdeas({ rows, seg }: { rows: ScanRow[]; seg: Seg }) {
   const bear = [...f].filter((r) => r.score < 0).sort((a, b) => a.score - b.score).slice(0, n);
   return (
     <div className="space-y-4">
-      {seg === "Index" && <><SectionHead title="Focus · Nifty 50 · Sensex · Bank Nifty" /><FocusCards /></>}
+      {seg === "Index" && <><SectionHead title="Nifty 50 · Sensex · Bank Nifty" /><FocusCards /></>}
+      {seg !== "Index" && <>
       <div className="flex flex-wrap items-end gap-3">
         {seg === "Stock" && <Field label="Min turnover ₹ cr/day"><input className="input w-28" type="number" value={minTo} onChange={(e) => setMinTo(Number(e.target.value))} /></Field>}
         {seg === "Stock" && <Toggle on={fno} set={setFno} label="F&O only" />}
@@ -128,11 +137,11 @@ function TopIdeas({ rows, seg }: { rows: ScanRow[]; seg: Seg }) {
           </div>
         </div>
       </div>
-      {seg === "Index" && <SectionHead title="Other indices" />}
       <SectionHead title="Bullish, ranked" tone="up" count={bull.length} />
       <IdeasTable rows={bull} seg={seg} />
       <SectionHead title="Bearish, ranked" tone="down" count={bear.length} />
       <IdeasTable rows={bear} seg={seg} />
+      </>}
     </div>
   );
 }

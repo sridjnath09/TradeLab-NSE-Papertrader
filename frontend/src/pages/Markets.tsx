@@ -7,7 +7,7 @@ import { useLive, useQuote } from "../lib/live";
 import { useIsMobile, useRoute, useTheme, useUI } from "../lib/ui";
 import type { AnalyzeResp, Analysis, Position } from "../lib/types";
 import { Watchlist } from "../components/Watchlist";
-import { CHART_TYPES, PriceChart, type ChartType, type Mark, type Overlays } from "../components/PriceChart";
+import { CHART_TYPES, PriceChart, type ChartType, type Mark, type OIProfile, type Overlays } from "../components/PriceChart";
 import { Change, Price } from "../components/Price";
 import { SignalBadge } from "../components/SignalBadge";
 import { usePortfolio } from "../lib/portfolio";
@@ -16,6 +16,9 @@ import { NewsPanel } from "../components/NewsPanel";
 import { inrSigned, px, tone } from "../lib/format";
 
 const TFS: [string, string][] = [["1m", "1m"], ["5m", "5m"], ["15m", "15m"], ["30m", "30m"], ["1h", "1H"], ["5h", "5H"], ["D", "D"], ["W", "W"], ["M", "M"]];
+type OILevels = { symbol: string; error?: string; expiry: string; atm: number; straddle: number; max_pain: number;
+  call_walls: { strike: number; oi: number }[]; put_walls: { strike: number; oi: number }[];
+  rows: { strike: number; CE: { oi: number | null }; PE: { oi: number | null } }[] };
 const TF_NAME: Record<string, string> = { "1m": "1 Min", "5m": "5 Min", "15m": "15 Min", "30m": "30 Min", "1h": "Hourly", "5h": "5 Hours", D: "Daily", W: "Weekly", M: "Monthly" };
 
 export function Markets() {
@@ -38,6 +41,8 @@ function ChartScreen({ onBack }: { onBack?: () => void }) {
   const { symbol, openPad } = useUI();
   const [tf, setTf] = useState(() => { try { return localStorage.getItem("tf") || "D"; } catch { return "D"; } });
   const [ov, setOv] = useState<Overlays>({ ema: true, st: false, levels: true, plan: true });
+  const [oiOn, setOiOn] = useState(() => { try { return localStorage.getItem("oiLevels") !== "0"; } catch { return true; } });
+  const toggleOi = () => { setOiOn(!oiOn); try { localStorage.setItem("oiLevels", oiOn ? "0" : "1"); } catch { /* private mode */ } };
   const [ctype, setCtype] = useState<ChartType>(() => { try { return (localStorage.getItem("chartType") as ChartType) || "candles"; } catch { return "candles"; } });
   const pickType = (t: ChartType) => { setCtype(t); try { localStorage.setItem("chartType", t); } catch { /* private mode */ } };
   const [dark] = useTheme();
@@ -52,11 +57,34 @@ function ChartScreen({ onBack }: { onBack?: () => void }) {
   const a = data?.instrument?.symbol === symbol ? data.analysis : null;
   const mine = useMemo(() => (pf?.positions || []).filter((p) => inst && (p.key === inst.key || p.underlying === symbol
     || p.underlying === inst.symbol.replace("NIFTY 50", "NIFTY").replace("BANK NIFTY", "BANKNIFTY"))), [pf, inst, symbol]);
+  const fno = !!inst?.fno && inst.symbol === symbol;
+  const { data: oiData } = useQuery({
+    queryKey: ["oi-levels", symbol], enabled: fno && oiOn, staleTime: 30_000, refetchInterval: 60_000, retry: 0,
+    queryFn: () => api.get<OILevels>(`/api/options?symbol=${encodeURIComponent(symbol)}&width=12`),
+  });
+  const oiMarks: Mark[] = useMemo(() => {
+    if (!fno || !oiOn || !oiData || oiData.error || oiData.symbol !== symbol) return [];
+    const l = (n: number) => (n >= 1e7 ? `${(n / 1e7).toFixed(1)}Cr` : n >= 1e5 ? `${(n / 1e5).toFixed(1)}L` : `${Math.round(n / 1e3)}K`);
+    // the bars show every strike's OI; lines mark only the main call / put wall (thin, so candles stay readable)
+    const out: Mark[] = [
+      ...oiData.call_walls.slice(0, 1).map((w) => ({ price: w.strike, color: "rgba(244,63,94,.7)", title: `Call wall ${l(w.oi)}`, style: "solid" as const, width: 1 })),
+      ...oiData.put_walls.slice(0, 1).map((w) => ({ price: w.strike, color: "rgba(34,197,94,.7)", title: `Put wall ${l(w.oi)}`, style: "solid" as const, width: 1 })),
+    ];
+    if (oiData.max_pain) out.push({ price: oiData.max_pain, color: "#a855f7", title: "Max pain", style: "dotted", width: 1 });
+    if (oiData.straddle && oiData.atm) {
+      out.push({ price: oiData.atm + oiData.straddle, color: "#94a3b8", title: "Exp. high", style: "dotted", width: 1 });
+      out.push({ price: oiData.atm - oiData.straddle, color: "#94a3b8", title: "Exp. low", style: "dotted", width: 1 });
+    }
+    return out;
+  }, [fno, oiOn, oiData, symbol]);
+  const profile: OIProfile | undefined = useMemo(() => (!fno || !oiOn || !oiData?.rows || oiData.symbol !== symbol) ? undefined
+    : oiData.rows.map((r) => ({ strike: r.strike, ce: r.CE.oi ?? 0, pe: r.PE.oi ?? 0 })), [fno, oiOn, oiData, symbol]);
   const marks: Mark[] = useMemo(() => mine.filter((p) => p.key === inst?.key).flatMap((p) => [
     { price: p.avg, color: "#a855f7", title: "Your avg" },
     ...(p.sl ? [{ price: p.sl, color: "#f43f5e", title: "Your SL" }] : []),
     ...(p.target ? [{ price: p.target, color: "#22c55e", title: "Your target" }] : []),
   ]), [mine, inst]);
+  const allMarks = useMemo(() => [...oiMarks, ...marks], [oiMarks, marks]);
   const setTF = (t: string) => { setTf(t); try { localStorage.setItem("tf", t); } catch { /* private mode */ } };
   const ltp = q?.ltp ?? a?.price;
 
@@ -111,13 +139,19 @@ function ChartScreen({ onBack }: { onBack?: () => void }) {
               </select>
               <ChevronDown size={12} className="pointer-events-none absolute right-1.5 text-accent" />
             </label>
+            {fno && (
+              <button onClick={toggleOi} title="Option-chain levels for the nearest expiry: biggest call / put OI strikes, max pain and the straddle's expected range"
+                className={clsx("chip border transition", oiOn ? "border-accent/40 bg-accent/10 text-accent" : "border-line bg-surface/80 text-faint")}>
+                OI{oiOn && oiData?.expiry ? ` · ${new Date(oiData.expiry + "T00:00").toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}` : ""}
+              </button>
+            )}
             {([["ema", "EMA"], ["st", "Supertrend"], ["levels", "S/R"], ["plan", "Plan"]] as const).map(([k, lab]) => (
               <button key={k} onClick={() => setOv({ ...ov, [k]: !ov[k] })}
                 className={clsx("chip border transition", ov[k] ? "border-accent/40 bg-accent/10 text-accent" : "border-line bg-surface/80 text-faint")}>{lab}</button>
             ))}
           </div>
           {data?.chart && data.instrument.symbol === symbol
-            ? <div className="absolute inset-0 pt-8"><PriceChart data={data.chart} analysis={a} marks={marks} overlays={ov} live={q?.ltp} dark={dark} type={ctype} /></div>
+            ? <div className="absolute inset-0 pt-8"><PriceChart data={data.chart} analysis={a} marks={allMarks} profile={profile} overlays={ov} live={q?.ltp} dark={dark} type={ctype} /></div>
             : <div className="grid h-full place-items-center text-sm text-muted">
                 {error ? (error as Error).message : data && !data.chart ? "Not enough candles for this timeframe yet." : <Loader2 className="animate-spin" />}
               </div>}

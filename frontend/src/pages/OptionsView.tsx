@@ -7,12 +7,14 @@ import { fmtOI, useScanUI } from "../lib/scan";
 import { useUI } from "../lib/ui";
 import { pct, px, tone } from "../lib/format";
 import { StrikeBars } from "../components/StrikeBars";
+import { OILadder } from "../components/OILadder";
 import { Buildup } from "../components/IdeasTable";
 import { Field, SectionHead } from "./Scanner";
 
 type Leg = { ltp: number | null; oi: number | null; chg_oi: number | null; iv: number | null; delta: number | null; theta: number | null;
   gamma: number | null; vega: number | null; buildup: string; key: string | null };
 type Opt = { symbol: string; expiries: string[]; expiry: string; error?: string; spot: number; atm: number; pcr: number; pcr_vol: number;
+  pcr_chg: number | null; pcr_note: string;
   max_pain: number; call_walls: { strike: number; oi: number }[]; put_walls: { strike: number; oi: number }[]; band_pct: number;
   call_far: { strike: number; oi: number } | null; put_far: { strike: number; oi: number } | null; call_add_wall: number | null;
   put_add_wall: number | null; oi_bias: string; atm_iv: number; straddle: number; move_pct: number;
@@ -37,6 +39,8 @@ export function OptionsView() {
   const { syms, symbol, setSym } = useUnderlying();
   const [exp, setExp] = useState<string | undefined>();
   const [width, setWidth] = useState(10);
+  const [view, setView] = useState<"ladder" | "bars">(() => { try { return (localStorage.getItem("oiView") as "ladder" | "bars") || "ladder"; } catch { return "ladder"; } });
+  const pickView = (v: "ladder" | "bars") => { setView(v); try { localStorage.setItem("oiView", v); } catch { /* private mode */ } };
   const openPad = useUI((s) => s.openPad);
   const { data, isLoading, isFetching } = useQuery({
     queryKey: ["options", symbol, exp, width], enabled: !!symbol, placeholderData: keepPreviousData, refetchInterval: 30_000,
@@ -54,7 +58,7 @@ export function OptionsView() {
       {isLoading || !data ? <div className="card grid h-48 place-items-center"><Loader2 className="animate-spin text-faint" /></div>
         : data.error ? <div className="card px-4 py-8 text-center text-sm text-muted">{data.error}</div> : <>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-          <Kpi k="PCR (OI)" v={px(data.pcr)} sub={`volume PCR ${px(data.pcr_vol)}`} />
+          <Kpi k="PCR (OI)" v={px(data.pcr)} sub={`change-in-OI ${px(data.pcr_chg)} · volume ${px(data.pcr_vol)}`} />
           <Kpi k="Max pain" v={data.max_pain?.toLocaleString("en-IN")} sub={`spot ${px(data.spot)}`} />
           <Kpi k="Resistance (call OI)" v={data.call_walls[0]?.strike.toLocaleString("en-IN") ?? "—"} cls="text-down" sub={data.call_walls.slice(1).map((w) => w.strike.toLocaleString("en-IN")).join(" · ")} />
           <Kpi k="Support (put OI)" v={data.put_walls[0]?.strike.toLocaleString("en-IN") ?? "—"} cls="text-up" sub={data.put_walls.slice(1).map((w) => w.strike.toLocaleString("en-IN")).join(" · ")} />
@@ -62,7 +66,7 @@ export function OptionsView() {
           <Kpi k="Expected move" v={`±${data.move_pct?.toFixed(1)}%`} sub={`straddle ${px(data.straddle)}`} />
         </div>
         <div className={clsx("rounded-lg px-3 py-2 text-sm font-medium", bias === "Bullish" ? "bg-up/10 text-up" : bias === "Bearish" ? "bg-down/10 text-down" : "bg-raised text-muted")}>
-          OI view · {data.oi_bias}
+          OI view · {data.oi_bias}{data.pcr_note && <span className="font-normal text-muted"> · PCR {px(data.pcr)}: {data.pcr_note}</span>}
         </div>
         <p className="text-[11px] text-muted">
           Walls come from strikes within ±{data.band_pct?.toFixed(1)}% (twice the expected move); strikes further out collect OI because they're cheap, not because they're defended.
@@ -71,8 +75,13 @@ export function OptionsView() {
         </p>
 
         <div className="grid gap-3 xl:grid-cols-2">
-          <div className="card p-4"><SectionHead title="Open interest by strike" />
-            <div className="mt-2"><StrikeBars rows={data.rows.map((r) => ({ strike: r.strike, call: r.CE.oi, put: r.PE.oi }))} spot={data.spot} atm={data.atm} callLabel="Call OI" putLabel="Put OI" /></div></div>
+          <div className="card p-4">
+            <div className="flex items-center justify-between"><SectionHead title="Open interest by strike" />
+              <div className="seg">{(["ladder", "bars"] as const).map((v) => <button key={v} data-on={view === v} onClick={() => pickView(v)}>{v === "ladder" ? "Ladder" : "Bars"}</button>)}</div></div>
+            <div className="mt-2">{view === "ladder"
+              ? <OILadder rows={data.rows.map((r) => ({ strike: r.strike, ce: r.CE.oi, ceChg: r.CE.chg_oi, pe: r.PE.oi, peChg: r.PE.chg_oi }))} spot={data.spot}
+                  resistance={data.call_walls[0]?.strike} support={data.put_walls[0]?.strike} />
+              : <StrikeBars rows={data.rows.map((r) => ({ strike: r.strike, call: r.CE.oi, put: r.PE.oi }))} spot={data.spot} atm={data.atm} callLabel="Call OI" putLabel="Put OI" />}</div></div>
           <div className="card p-4"><SectionHead title="Change in OI today" />
             <div className="mt-2"><StrikeBars rows={data.rows.map((r) => ({ strike: r.strike, call: r.CE.chg_oi, put: r.PE.chg_oi }))} spot={data.spot} atm={data.atm} callLabel="Call OI change" putLabel="Put OI change" /></div></div>
         </div>

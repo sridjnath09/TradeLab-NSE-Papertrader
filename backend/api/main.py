@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 
 import engine
 import market
-from api import analysis, auth, instruments as ins, live, scanner_api, trading
+from api import analysis, auth, fno_tools, instruments as ins, live, scanner_api, trading
 from scanner import data
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
@@ -287,6 +287,38 @@ def options(symbol: str, expiry: str | None = None, width: int = 10):
 @app.get("/api/oichange", dependencies=[Depends(require)])
 def oi_change(symbol: str, expiry: str | None = None, window: str = "Yesterday", width: int = 10):
     return _bad(scanner_api.oi_change, symbol, expiry, window, max(4, min(width, 25)))
+
+
+def _part(job: dict, *keys) -> dict:
+    """One background option scan feeds triggers, unusual activity and traps: return just the asked-for parts."""
+    r = job["result"]
+    return {**job, "result": None if r is None else {k: r.get(k) for k in keys}}
+
+
+@app.get("/api/triggers", dependencies=[Depends(require)])
+def triggers(force: bool = False):
+    j = fno_tools.OPTION_SCAN.get(force)
+    return {**j, "result": None if j["result"] is None else j["result"]["triggers"]}
+
+
+@app.get("/api/uoa", dependencies=[Depends(require)])
+def uoa(force: bool = False):
+    return _part(fno_tools.OPTION_SCAN.get(force), "uoa", "market_open")
+
+
+@app.get("/api/traps", dependencies=[Depends(require)])
+def traps(force: bool = False):
+    return _part(fno_tools.OPTION_SCAN.get(force), "traps", "trap_history", "market_open")
+
+
+@app.get("/api/cycle", dependencies=[Depends(require)])
+def cycle(force: bool = False):
+    return fno_tools.CYCLE.get(force)
+
+
+@app.get("/api/straddle", dependencies=[Depends(require)])
+def straddle(symbol: str, expiry: str | None = None, minutes: int = 5):
+    return _bad(fno_tools.straddle, symbol, expiry, 1 if minutes == 1 else 5)
 
 
 @app.get("/api/news", dependencies=[Depends(require)])

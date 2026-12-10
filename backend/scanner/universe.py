@@ -15,6 +15,8 @@ MASTER_URL = "https://assets.upstox.com/market-quote/instruments/exchange/comple
 CACHE = pathlib.Path(__file__).resolve().parent.parent / ".cache"
 HERE = pathlib.Path(__file__).resolve().parent
 
+# Indices shown anywhere in the app (scanner, search, watchlist, option tools). INDICES below stays the full name map.
+SHOWN_INDICES = ("NIFTY 50", "SENSEX", "BANK NIFTY")
 INDICES = {   # display name -> trading_symbol in the master
     "NIFTY 50": "NIFTY", "BANK NIFTY": "BANKNIFTY", "FIN NIFTY": "FINNIFTY", "MIDCAP SELECT": "MIDCPNIFTY",
     "SENSEX": "SENSEX", "BANKEX": "BANKEX", "NIFTY NEXT 50": "NIFTYNXT50", "NIFTY 500": "NIFTY 500",
@@ -67,6 +69,8 @@ def build() -> pd.DataFrame:
                 futs[k] = x
     rows = []
     for name, ts in INDICES.items():
+        if name not in SHOWN_INDICES:
+            continue
         x = by_sym.get(("NSE_INDEX", ts)) or by_sym.get(("BSE_INDEX", ts))
         if x:
             f = futs.get(x["instrument_key"])

@@ -4,8 +4,9 @@ import {
 } from "lightweight-charts";
 import type { Analysis, ChartData } from "../lib/types";
 
-export type Mark = { price: number; color: string; title: string };
+export type Mark = { price: number; color: string; title: string; style?: "dashed" | "dotted" | "solid"; width?: number };
 export type Overlays = { ema: boolean; st: boolean; levels: boolean; plan: boolean };
+export type OIProfile = { strike: number; ce: number; pe: number }[];
 export type ChartType = "candles" | "hollow" | "heikin" | "bars" | "line" | "area";
 export const CHART_TYPES: [ChartType, string][] = [
   ["candles", "Candles"], ["hollow", "Hollow candles"], ["heikin", "Heikin Ashi"], ["bars", "OHLC bars"], ["line", "Line"], ["area", "Area"],
@@ -34,8 +35,9 @@ function heikin(bars: Bar[], prev?: Bar): Bar[] {
 
 /** Candles (or Heikin Ashi / bars / line / area) + volume + EMA 20/50/200 + Supertrend, with support/resistance,
  *  plan and position lines. `live` (latest traded price) moves the last bar in real time. */
-export function PriceChart({ data, analysis, marks, overlays, live, dark, type = "candles" }: {
+export function PriceChart({ data, analysis, marks, overlays, live, dark, type = "candles", profile }: {
   data: ChartData; analysis: Analysis | null; marks: Mark[]; overlays: Overlays; live?: number; dark: boolean; type?: ChartType;
+  profile?: OIProfile;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const main = useRef<ISeriesApi<SeriesType>>();
@@ -43,6 +45,8 @@ export function PriceChart({ data, analysis, marks, overlays, live, dark, type =
   const ltpLine = useRef<IPriceLine>();
   const last = useRef<Bar>();         // last real candle
   const prevHa = useRef<Bar>();       // Heikin Ashi bar before the last one
+  const chartRef = useRef<IChartApi>();
+  const cv = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     if (!box.current) return;
@@ -105,8 +109,9 @@ export function PriceChart({ data, analysis, marks, overlays, live, dark, type =
     }
     c.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - (data.daily ? 140 : 160)), to: n + 4 });
     main.current = s;
+    chartRef.current = c;
     last.current = n ? { ...bars[n - 1] } : undefined;
-    return () => { c.remove(); main.current = undefined; lines.current = []; ltpLine.current = undefined; };
+    return () => { c.remove(); chartRef.current = undefined; main.current = undefined; lines.current = []; ltpLine.current = undefined; };
     // theme switch rebuilds so the colours follow
   }, [data, overlays.ema, overlays.st, dark, type]);
 
@@ -128,7 +133,8 @@ export function PriceChart({ data, analysis, marks, overlays, live, dark, type =
       add(p.sl, cssColor("down"), "Stop", LineStyle.Solid, 2);
       p.targets.forEach((t, i) => add(t, cssColor("up"), `T${i + 1}`, LineStyle.Solid));
     }
-    marks.forEach((m) => add(m.price, m.color, m.title, LineStyle.LargeDashed, 2));
+    const STYLE = { dashed: LineStyle.LargeDashed, dotted: LineStyle.Dotted, solid: LineStyle.Solid };
+    marks.forEach((m) => add(m.price, m.color, m.title, STYLE[m.style || "dashed"], m.width ?? 2));
   }, [data, analysis, marks, overlays.levels, overlays.plan, dark, type]);
 
   // live tick: move the last bar
@@ -143,5 +149,62 @@ export function PriceChart({ data, analysis, marks, overlays, live, dark, type =
     } else s.update(b as never);
   }, [live, type]);
 
-  return <div ref={box} className="h-full w-full" />;
+  // option OI profile: light bars at each strike, growing left from the price axis (calls above the strike, puts below)
+  useEffect(() => {
+    const cvs = cv.current;
+    const ctx = cvs?.getContext("2d");
+    if (!cvs || !ctx) return;
+    ctx.clearRect(0, 0, cvs.width, cvs.height);
+    if (!profile?.length) return;
+    const callFill = cssColor("down", dark ? 0.34 : 0.24), putFill = cssColor("up", dark ? 0.34 : 0.24);
+    const callText = cssColor("down", 0.95), putText = cssColor("up", 0.95);
+    const max = Math.max(1, ...profile.flatMap((p) => [p.ce, p.pe]));
+    const topCe = profile.reduce((a, p) => (p.ce > a.ce ? p : a), profile[0]);
+    const topPe = profile.reduce((a, p) => (p.pe > a.pe ? p : a), profile[0]);
+    const fmt = (n: number) => (n >= 1e7 ? `${(n / 1e7).toFixed(1)} Cr` : n >= 1e5 ? `${(n / 1e5).toFixed(1)} L` : `${Math.round(n / 1e3)} K`);
+    let raf = 0, sig = "";
+    const draw = () => {
+      raf = requestAnimationFrame(draw);
+      const c = chartRef.current, s = main.current, el = box.current;
+      if (!c || !s || !el) return;
+      const w = el.clientWidth, h = el.clientHeight, scaleW = c.priceScale("right").width();
+      const ys = profile.map((p) => s.priceToCoordinate(p.strike));
+      const key = `${w}x${h}|${scaleW}|${ys.join(",")}`;
+      if (key === sig) return;                       // only redraw when the chart moved
+      sig = key;
+      const dpr = window.devicePixelRatio || 1;
+      if (cvs.width !== Math.round(w * dpr) || cvs.height !== Math.round(h * dpr)) {
+        cvs.width = Math.round(w * dpr); cvs.height = Math.round(h * dpr);
+        cvs.style.width = `${w}px`; cvs.style.height = `${h}px`;
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      const plotW = w - scaleW, maxLen = Math.min(240, plotW * 0.24), right = plotW - 3;
+      const valid = ys.filter((y): y is NonNullable<typeof y> => y != null) as number[];
+      const gaps = valid.slice(1).map((y, i) => Math.abs(y - valid[i])).sort((a, b) => a - b);
+      const gap = gaps.length ? gaps[Math.floor(gaps.length / 2)] : 16;
+      const th = Math.max(2, Math.min(9, gap * 0.4));
+      ctx.font = `600 ${Math.max(8, Math.min(10, th + 1))}px Inter, system-ui`;
+      profile.forEach((p, i) => {
+        const y = ys[i] as number | null;
+        if (y == null || y < -th || y > h + th) return;
+        const lc = (p.ce / max) * maxLen, lp = (p.pe / max) * maxLen;
+        ctx.fillStyle = callFill; ctx.fillRect(right - lc, y - th - 0.5, lc, th);
+        ctx.fillStyle = putFill; ctx.fillRect(right - lp, y + 0.5, lp, th);
+        // biggest call / put strike: amount written inside its bar, next to the price axis
+        ctx.textAlign = "right"; ctx.textBaseline = "middle";
+        if (p === topCe && lc > 52 && th >= 6) { ctx.fillStyle = callText; ctx.fillText(fmt(p.ce), right - 4, y - th / 2 - 0.5); }
+        if (p === topPe && lp > 52 && th >= 6) { ctx.fillStyle = putText; ctx.fillText(fmt(p.pe), right - 4, y + th / 2 + 0.5); }
+      });
+    };
+    raf = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(raf);
+  }, [profile, dark, data, type]);
+
+  return (
+    <div className="relative h-full w-full">
+      <div ref={box} className="h-full w-full" />
+      <canvas ref={cv} className="pointer-events-none absolute left-0 top-0" />
+    </div>
+  );
 }

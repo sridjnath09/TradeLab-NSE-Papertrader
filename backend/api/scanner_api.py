@@ -20,7 +20,7 @@ from scanner import bg, data, news, oi, oi_track, scan, ta, universe
 
 SEGMENTS = ("Index", "Stock", "Commodity")
 FOCUS = ["NIFTY 50", "SENSEX", "BANK NIFTY"]
-OPTION_INDICES = ["NIFTY 50", "BANK NIFTY", "SENSEX", "FIN NIFTY", "MIDCAP SELECT", "BANKEX"]
+OPTION_INDICES = list(universe.SHOWN_INDICES)
 
 
 def _v(x, nd=2):
@@ -160,9 +160,21 @@ def options(symbol: str, expiry: str | None, width: int = 10) -> dict:
         call_far=_walls([an["call_far"]])[0] if an.get("call_far") else None,
         put_far=_walls([an["put_far"]])[0] if an.get("put_far") else None,
         call_add_wall=_v(an.get("call_add_wall"), 0), put_add_wall=_v(an.get("put_add_wall"), 0),
+        pcr_chg=_v(an["chain"].PE_chg_oi.sum() / an["chain"].CE_chg_oi.sum()) if an["chain"].CE_chg_oi.sum() > 0 else None,
+        pcr_note=_pcr_note(an["pcr"]),
         oi_bias=an["oi_bias"], atm_iv=_v(an["atm_iv"]), straddle=_v(an["straddle"]), move_pct=_v(an["move_pct"]),
         rows=rows, futures=futures_oi(r), direction=direction,
         idea=None if not idea else {k: _v(v) for k, v in idea.items() if k != "key"} | {"expiry": exp.isoformat()})
+
+
+def _pcr_note(p) -> str:
+    """Rough reading bands for OI PCR (compare with the symbol's own history; PCR alone is not a signal)."""
+    if p is None or not np.isfinite(p):
+        return ""
+    return ("call-heavy: more call writing, a bearish lean" if p < 0.7 else
+            "balanced, slightly call-heavy" if p < 1.0 else
+            "put-heavy: more put writing, a bullish lean" if p <= 1.5 else
+            "stretched: very put-heavy, often contrarian")
 
 
 def futures_oi(r: dict) -> list[dict]:
