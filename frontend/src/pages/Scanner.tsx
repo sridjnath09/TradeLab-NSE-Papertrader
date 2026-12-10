@@ -11,6 +11,7 @@ import { FocusCards } from "../components/FocusCards";
 import { NewsPanel } from "../components/NewsPanel";
 import { OptionsView } from "./OptionsView";
 import { OIChangeView } from "./OIChangeView";
+import { TrendingOIView } from "./TrendingOIView";
 import { TriggersView } from "./TriggersView";
 import { StraddleView } from "./StraddleView";
 import { CycleView } from "./CycleView";
@@ -18,13 +19,13 @@ import { UOAView } from "./UOAView";
 import { TrapsView } from "./TrapsView";
 
 const LABEL: Record<string, string> = { top: "Top ideas", setups: "Breakouts", screener: "Screener", futoi: "Futures OI",
-  cycle: "Build-up cycle", options: "Option chain", oichange: "OI change", triggers: "OI triggers", uoa: "Unusual activity",
+  cycle: "Build-up cycle", options: "Option chain", oichange: "OI change", trendoi: "Trending OI", triggers: "OI triggers", uoa: "Unusual activity",
   traps: "Traps", straddle: "Straddle" };
 const TAB_GROUPS: [string, string[]][] = [["Scans", ["top", "setups", "screener"]],
-  ["F&O tools", ["futoi", "cycle", "options", "oichange", "triggers", "uoa", "traps", "straddle"]]];
+  ["F&O tools", ["futoi", "cycle", "options", "oichange", "trendoi", "triggers", "uoa", "traps", "straddle"]]];
 const NSE_ONLY = ["cycle", "triggers", "uoa", "traps", "straddle"];
 const MARKETS: [Seg, string, typeof Landmark][] = [["Index", "Indices", Landmark], ["Stock", "Stocks", Building2], ["Commodity", "MCX", Flame]];
-const TOOL_TABS: Record<string, () => JSX.Element> = { options: OptionsView, oichange: OIChangeView, triggers: TriggersView,
+const TOOL_TABS: Record<string, () => JSX.Element> = { options: OptionsView, oichange: OIChangeView, trendoi: TrendingOIView, triggers: TriggersView,
   straddle: StraddleView, cycle: CycleView, uoa: UOAView, traps: TrapsView };
 const FOCUS = ["NIFTY 50", "SENSEX", "BANK NIFTY"];
 

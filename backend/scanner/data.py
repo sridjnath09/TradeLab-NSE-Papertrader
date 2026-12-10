@@ -294,9 +294,20 @@ def _unit(minutes: int):
 
 
 def _last_session(key: str) -> dt.date | None:
-    """Last completed session we know of for `key` (from the daily store), to spot an incomplete intraday download."""
+    """Last completed session we know of for `key` (from the daily store), to spot an incomplete intraday download.
+    Option and other contracts aren't in the daily store: expect the previous weekday instead (on a holiday the
+    download just keeps being retried every 20 minutes)."""
     d = _daily_mem.get("data", {}).get(key)
-    return d.index[-1].date() if d is not None and len(d) else None
+    if d is not None and len(d):
+        return d.index[-1].date()
+    return prev_weekday(dt.date.today()) if str(key).startswith(("NSE_FO", "BSE_FO", "MCX_FO")) else None
+
+
+def prev_weekday(day: dt.date) -> dt.date:
+    day -= dt.timedelta(days=1)
+    while day.weekday() >= 5:
+        day -= dt.timedelta(days=1)
+    return day
 
 
 def _past_intraday(key: str, minutes: int, days: int) -> pd.DataFrame:

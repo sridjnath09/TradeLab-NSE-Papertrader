@@ -93,6 +93,17 @@ CREATE TABLE IF NOT EXISTS proposals (
     shadow_exit REAL, shadow_exit_at TEXT, shadow_reason TEXT, shadow_pnl REAL
 );
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS strategies (          -- option strategies placed from the builder; legs are positions
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL,
+    name TEXT NOT NULL, symbol TEXT NOT NULL, root TEXT, segment TEXT, product TEXT,
+    status TEXT NOT NULL DEFAULT 'OPEN',          -- OPEN / CLOSED
+    closed_at TEXT,
+    entry_net REAL,                               -- premium received (+) or paid (−) at entry, in rupees
+    max_profit REAL, max_loss REAL,               -- at entry, on expiry
+    adjustments INTEGER DEFAULT 0,
+    entry_spot REAL                               -- underlying price when the strategy was entered
+);
 """
 
 
@@ -175,9 +186,11 @@ def init(capital: float = DEFAULT_CAPITAL):
         for table in ("positions", "orders"):
             cols = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
             for col, ddl in (("product", "TEXT DEFAULT 'MIS'"), ("direction", "INTEGER DEFAULT 1"),
-                             ("mult", "REAL DEFAULT 1"), ("margin", "REAL")):
+                             ("mult", "REAL DEFAULT 1"), ("margin", "REAL"), ("strategy_id", "INTEGER")):
                 if col not in cols:
                     con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
+        if "entry_spot" not in {r[1] for r in con.execute("PRAGMA table_info(strategies)")}:
+            con.execute("ALTER TABLE strategies ADD COLUMN entry_spot REAL")
         if not con.execute("SELECT 1 FROM account").fetchone():
             con.execute("INSERT INTO account VALUES (1, ?, ?, ?)", (capital, capital, now()))
         _merge_open_duplicates(con)
@@ -185,11 +198,12 @@ def init(capital: float = DEFAULT_CAPITAL):
 
 def _merge_open_duplicates(con):
     """Older versions opened a new position per buy. Fold open duplicates of one contract into the oldest one."""
-    dups = con.execute("""SELECT instrument_key, COALESCE(product,'MIS'), COALESCE(direction,1) FROM positions
-                          WHERE status='OPEN' GROUP BY 1, 2, 3 HAVING COUNT(*) > 1""").fetchall()
-    for key, product, direction in dups:
+    dups = con.execute("""SELECT instrument_key, COALESCE(product,'MIS'), COALESCE(direction,1), COALESCE(strategy_id,0)
+                          FROM positions WHERE status='OPEN' GROUP BY 1, 2, 3, 4 HAVING COUNT(*) > 1""").fetchall()
+    for key, product, direction, sid in dups:
         ps = con.execute("""SELECT * FROM positions WHERE status='OPEN' AND instrument_key=? AND COALESCE(product,'MIS')=?
-                            AND COALESCE(direction,1)=? ORDER BY id""", (key, product, direction)).fetchall()
+                            AND COALESCE(direction,1)=? AND COALESCE(strategy_id,0)=? ORDER BY id""",
+                         (key, product, direction, sid)).fetchall()
         keep, rest = ps[0], ps[1:]
         qty = sum(p["qty"] for p in ps)
         avg = sum(p["qty"] * p["entry_price"] for p in ps) / qty
@@ -203,7 +217,8 @@ def _merge_open_duplicates(con):
 
 def reset(capital: float):
     with db() as con:
-        con.executescript("DROP TABLE IF EXISTS orders; DROP TABLE IF EXISTS positions; DROP TABLE IF EXISTS account;")
+        con.executescript("DROP TABLE IF EXISTS orders; DROP TABLE IF EXISTS positions; DROP TABLE IF EXISTS account; "
+                          "DROP TABLE IF EXISTS strategies;")
     init(capital)
 
 
@@ -318,25 +333,26 @@ def has_strategy_trade_today(tag: str) -> bool:
 def place_order(inst: dict, lots: int, order_type: str, quote: dict, side: str = "BUY",
                 limit_price: float | None = None, sl: float | None = None, target: float | None = None,
                 trail_pct: float | None = None, source: str = "manual", note: str = "", product: str = "MIS",
-                margin_per_lot: float | None = None) -> dict:
+                margin_per_lot: float | None = None, strategy_id: int | None = None) -> dict:
     """Open (or add to) a position.
     inst: instrument_key, symbol, underlying, expiry, strike, opt_type ('CE'/'PE'/'FUT'/'EQ'), lot_size, mult (opt.).
-    side: 'BUY' = long, 'SELL' = short (futures only). Market BUY fills at the ask, market SELL at the bid.
-    Futures need margin_per_lot (from Upstox's margin API); everything else blocks its full cost."""
+    side: 'BUY' = long, 'SELL' = short (futures, and options written from the strategy builder). Market BUY fills at
+    the ask, market SELL at the bid. Futures and short options need margin_per_lot (from Upstox's margin API);
+    everything else blocks its full cost."""
     kind = kind_of(inst["instrument_key"], inst.get("opt_type"))
     direction = 1 if side == "BUY" else -1
     lot_size, mult = int(inst["lot_size"]), float(inst.get("mult") or 1.0)
     qty = lots * lot_size
-    margin = float(margin_per_lot) * lots if (kind == "FUT" and margin_per_lot) else None
+    margin = float(margin_per_lot) * lots if ((kind == "FUT" or direction < 0) and margin_per_lot is not None) else None
     row = dict(created_at=now(), instrument_key=inst["instrument_key"], symbol=inst["symbol"],
                underlying=inst.get("underlying"), expiry=str(inst.get("expiry")), strike=inst.get("strike"),
                opt_type=inst.get("opt_type"), side=side, qty=qty, lot_size=lot_size,
                order_type=order_type, limit_price=limit_price, sl=sl, target=target, trail_pct=trail_pct,
                status="PENDING", source=source, note=note, product=product, direction=direction, mult=mult,
-               margin=margin)
-    if direction < 0 and kind != "FUT":
-        return _reject(row, "Short selling is available for futures only")
-    if kind == "FUT" and margin is None:
+               margin=margin, strategy_id=strategy_id)
+    if direction < 0 and kind == "EQ":
+        return _reject(row, "Short selling is available for futures and options only")
+    if (kind == "FUT" or direction < 0) and margin is None:
         return _reject(row, "Margin unavailable — try again in a moment")
     acct = account()
     touch = (quote.get("ask") if side == "BUY" else quote.get("bid")) or quote.get("ltp")
@@ -403,7 +419,8 @@ def _fill(oid: int, price: float):
     with db() as con:
         con.execute("BEGIN IMMEDIATE")            # app and assistant share this DB
         p = con.execute("""SELECT * FROM positions WHERE status='OPEN' AND instrument_key=? AND COALESCE(product,'MIS')=?
-                           AND COALESCE(direction,1)=?""", (o["instrument_key"], product, direction)).fetchone()
+                           AND COALESCE(direction,1)=? AND COALESCE(strategy_id,0)=COALESCE(?,0)""",
+                        (o["instrument_key"], product, direction, o.get("strategy_id"))).fetchone()
         if p:                                     # averaging: one position, weighted average price
             p = dict(p)
             qty = p["qty"] + o["qty"]
@@ -417,11 +434,11 @@ def _fill(oid: int, price: float):
         cur = con.execute(
             """INSERT INTO positions (instrument_key, symbol, underlying, expiry, strike, opt_type, qty, lot_size,
                entry_price, entry_at, sl, target, trail_pct, last_price, status, charges, source, product, direction,
-               mult, margin)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'OPEN', ?, ?, ?, ?, ?, ?)""",
+               mult, margin, strategy_id)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'OPEN', ?, ?, ?, ?, ?, ?, ?)""",
             (o["instrument_key"], o["symbol"], o["underlying"], o["expiry"], o["strike"], o["opt_type"], o["qty"],
              o["lot_size"], price, now(), o["sl"], o["target"], o["trail_pct"], price, ch, o["source"], product,
-             direction, mult, block))
+             direction, mult, block, o.get("strategy_id")))
         con.execute("UPDATE orders SET status='FILLED', fill_price=?, filled_at=?, position_id=? WHERE id=?",
                     (price, now(), cur.lastrowid, oid))
         con.execute("UPDATE account SET cash = cash - ? WHERE id=1", (block + ch,))
@@ -455,11 +472,14 @@ def exit_position(pid: int, price: float, reason: str) -> bool:
         con.execute("UPDATE account SET cash = cash + ? WHERE id=1", (_margin(p) + gross - ch,))
         con.execute("""INSERT INTO orders (created_at, instrument_key, symbol, underlying, expiry, strike, opt_type,
                        side, qty, lot_size, order_type, status, fill_price, filled_at, position_id, source, note, product,
-                       direction, mult)
-                       VALUES (?,?,?,?,?,?,?, ?, ?, ?, 'MARKET', 'FILLED', ?, ?, ?, ?, ?, ?, ?, ?)""",
+                       direction, mult, strategy_id)
+                       VALUES (?,?,?,?,?,?,?, ?, ?, ?, 'MARKET', 'FILLED', ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (now(), p["instrument_key"], p["symbol"], p["underlying"], p["expiry"], p["strike"], p["opt_type"],
                      exit_side, p["qty"], p["lot_size"], price, now(), pid, p["source"], reason, p["product"] or "MIS",
-                     -d, mult))
+                     -d, mult, p.get("strategy_id")))
+        sid = p.get("strategy_id")
+        if sid and not con.execute("SELECT 1 FROM positions WHERE strategy_id=? AND status='OPEN'", (sid,)).fetchone():
+            con.execute("UPDATE strategies SET status='CLOSED', closed_at=? WHERE id=? AND status='OPEN'", (now(), sid))
     return True
 
 
@@ -467,6 +487,30 @@ def modify_position(pid: int, sl: float | None, target: float | None, trail_pct:
     with db() as con:
         con.execute("UPDATE positions SET sl=?, target=?, trail_pct=? WHERE id=? AND status='OPEN'",
                     (sl, target, trail_pct, pid))
+
+
+# ---------- strategies (groups of option legs) ----------
+def add_strategy(row: dict) -> int:
+    with db() as con:
+        cur = con.execute(f"INSERT INTO strategies ({','.join(row)}) VALUES ({','.join('?' * len(row))})", tuple(row.values()))
+        return cur.lastrowid
+
+
+def strategies(status: str | None = "OPEN") -> list[dict]:
+    with db() as con:
+        q = "SELECT * FROM strategies" + (" WHERE status=?" if status else "") + " ORDER BY id DESC"
+        return [dict(r) for r in con.execute(q, (status,) if status else ())]
+
+
+def strategy_positions(sid: int, status: str = "OPEN") -> list[dict]:
+    with db() as con:
+        return [dict(r) for r in con.execute("SELECT * FROM positions WHERE strategy_id=? AND status=? ORDER BY id",
+                                             (sid, status))]
+
+
+def update_strategy(sid: int, **fields):
+    with db() as con:
+        con.execute(f"UPDATE strategies SET {', '.join(f'{k}=?' for k in fields)} WHERE id=?", (*fields.values(), sid))
 
 
 # ---------- key/value + proposals (used by the AI assistant) ----------

@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BarChart3, Briefcase, History as HistoryIcon, ListOrdered, LogOut, Moon, Radar, Settings as Cog, Sun } from "lucide-react";
+import { BarChart3, Briefcase, Layers, History as HistoryIcon, ListOrdered, LogOut, Moon, Radar, Settings as Cog, Sun } from "lucide-react";
 import clsx from "clsx";
 import { api } from "../lib/api";
 import { onEvent, useLive, useQuotes } from "../lib/live";
@@ -13,12 +13,13 @@ import { Portfolio } from "../pages/Portfolio";
 import { Orders } from "../pages/Orders";
 import { History } from "../pages/History";
 import { Scanner } from "../pages/Scanner";
+import { Strategy } from "../pages/Strategy";
 import { OrderPad } from "./OrderPad";
 import { Settings } from "./Settings";
 import { Toasts } from "./Toasts";
 
 const INDICES: [string, string][] = [["NIFTY", "NSE_INDEX|Nifty 50"], ["SENSEX", "BSE_INDEX|SENSEX"], ["BANKNIFTY", "NSE_INDEX|Nifty Bank"], ["VIX", "NSE_INDEX|India VIX"]];
-const NAV: [Route, string, typeof BarChart3][] = [["markets", "Markets", BarChart3], ["scanner", "Scanner", Radar], ["portfolio", "Portfolio", Briefcase], ["orders", "Orders", ListOrdered], ["history", "P&L", HistoryIcon]];
+const NAV: [Route, string, typeof BarChart3][] = [["markets", "Markets", BarChart3], ["scanner", "Scanner", Radar], ["strategy", "Strategies", Layers], ["portfolio", "Portfolio", Briefcase], ["orders", "Orders", ListOrdered], ["history", "P&L", HistoryIcon]];
 
 type Status = { feed: { connected: boolean }; nse_open: boolean; mcx_open: boolean };
 
@@ -72,13 +73,14 @@ export function Shell({ onLogout }: { onLogout: () => void }) {
       <main className="min-h-0 flex-1 overflow-y-auto">
         {route === "markets" && <Markets />}
         {route === "scanner" && <Scanner />}
+        {route === "strategy" && <Strategy />}
         {route === "portfolio" && <Portfolio />}
         {route === "orders" && <Orders />}
         {route === "history" && <History />}
       </main>
 
       {/* phone tab bar */}
-      <nav className="pb-safe grid shrink-0 grid-cols-5 border-t border-line bg-surface lg:hidden">
+      <nav className="pb-safe grid shrink-0 grid-cols-6 border-t border-line bg-surface lg:hidden">
         {NAV.map(([r, lab, Icon]) => (
           <button key={r} onClick={() => go(r)} className={clsx("flex flex-col items-center gap-0.5 py-2 text-[10px] font-semibold", route === r ? "text-accent" : "text-muted")}>
             <Icon size={20} />{lab}

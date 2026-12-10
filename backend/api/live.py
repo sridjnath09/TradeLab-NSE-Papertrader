@@ -189,3 +189,5 @@ def start():
     if _engine_thread is None or not _engine_thread.is_alive():
         _engine_thread = threading.Thread(target=_engine_loop, name="paper-engine", daemon=True)
         _engine_thread.start()
+    from api import trending_oi
+    trending_oi.start_watch()                           # live breakout alerts (Trending OI)

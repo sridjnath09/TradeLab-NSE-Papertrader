@@ -24,13 +24,14 @@ export const useUI = create<UI>((set) => ({
   toast: (text, kind = "info") => {
     const id = ++tid;
     set((s) => ({ toasts: [...s.toasts, { id, text, kind }].slice(-4) }));
-    window.setTimeout(() => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), kind === "error" ? 7000 : 4500);
+    // breakout alerts (⚡) stay long enough to read and act on
+    window.setTimeout(() => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), text.startsWith("⚡") ? 15000 : kind === "error" ? 7000 : 4500);
   },
   dismiss: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
 }));
 
-export type Route = "markets" | "scanner" | "portfolio" | "orders" | "history";
-const ROUTES: Route[] = ["markets", "scanner", "portfolio", "orders", "history"];
+export type Route = "markets" | "scanner" | "strategy" | "portfolio" | "orders" | "history";
+const ROUTES: Route[] = ["markets", "scanner", "strategy", "portfolio", "orders", "history"];
 const read = (): Route => { const r = location.hash.replace(/^#\/?/, "") as Route; return ROUTES.includes(r) ? r : "markets"; };
 
 export function useRoute(): [Route, (r: Route) => void] {

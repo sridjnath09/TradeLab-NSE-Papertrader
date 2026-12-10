@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 
 import engine
 import market
-from api import analysis, auth, fno_tools, instruments as ins, live, scanner_api, trading
+from api import adjust, analysis, auth, fno_tools, ideas, instruments as ins, live, scanner_api, strategy, trading, trending_oi
 from scanner import data
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
@@ -188,6 +188,60 @@ def place_order(body: dict = Body(...)):
     return o
 
 
+# ---------------- strategy builder ----------------
+@app.get("/api/strategy/chain", dependencies=[Depends(require)])
+def strategy_chain(symbol: str, expiry: str | None = None):
+    try:
+        return strategy.chain(symbol, expiry)
+    except trading.OrderError as e:
+        _err(e)
+
+
+@app.get("/api/strategy/ideas", dependencies=[Depends(require)])
+def strategy_ideas(symbol: str):
+    try:
+        return ideas.ideas(symbol)
+    except (trading.OrderError, ValueError) as e:
+        _err(e)
+
+
+@app.get("/api/strategies", dependencies=[Depends(require)])
+def my_strategies():
+    return dict(open=adjust.overview(), closed=adjust.closed())
+
+
+@app.post("/api/strategies/{sid}/adjust", dependencies=[Depends(require)])
+def adjust_strategy(sid: int, body: dict = Body(...)):
+    try:
+        return adjust.apply(sid, body.get("actions") or [])
+    except trading.OrderError as e:
+        _err(e)
+
+
+@app.post("/api/strategies/{sid}/exit", dependencies=[Depends(require)])
+def exit_strategy(sid: int):
+    try:
+        return adjust.exit_all(sid)
+    except trading.OrderError as e:
+        _err(e)
+
+
+@app.post("/api/strategy/margin", dependencies=[Depends(require)])
+def strategy_margin(body: dict = Body(...)):
+    try:
+        return strategy.margin(body["symbol"], body.get("legs") or [], body.get("product") or "NRML")
+    except trading.OrderError as e:
+        _err(e)
+
+
+@app.post("/api/strategy/place", dependencies=[Depends(require)])
+def strategy_place(body: dict = Body(...)):
+    try:
+        return strategy.place(body)
+    except trading.OrderError as e:
+        _err(e)
+
+
 @app.get("/api/portfolio", dependencies=[Depends(require)])
 def portfolio():
     return trading.portfolio()
@@ -293,6 +347,11 @@ def _part(job: dict, *keys) -> dict:
     """One background option scan feeds triggers, unusual activity and traps: return just the asked-for parts."""
     r = job["result"]
     return {**job, "result": None if r is None else {k: r.get(k) for k in keys}}
+
+
+@app.get("/api/trending-oi", dependencies=[Depends(require)])
+def trending(symbol: str, expiry: str | None = None, day: str | None = None, interval: int = 10, width: int = 7):
+    return _bad(trending_oi.trending, symbol, expiry, day, interval, width)
 
 
 @app.get("/api/triggers", dependencies=[Depends(require)])

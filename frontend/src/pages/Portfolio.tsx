@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, Loader2, Pencil, X } from "lucide-react";
+import { Check, ChevronRight, Layers, Loader2, Pencil, X } from "lucide-react";
 import clsx from "clsx";
 import { api } from "../lib/api";
 import { usePortfolio } from "../lib/portfolio";
 import { useUI } from "../lib/ui";
 import type { Account, Order, Position } from "../lib/types";
 import { Price } from "../components/Price";
+import { useMyStrategies } from "../components/MyStrategies";
 import { inrShort, inrSigned, pct, px, tone } from "../lib/format";
 
 export function Portfolio() {
@@ -15,6 +16,7 @@ export function Portfolio() {
   return (
     <div className="mx-auto max-w-7xl space-y-5 p-4 lg:p-6">
       <AccountCards a={data.account} />
+      <StrategiesBanner />
       <section>
         <SectionTitle title="Open positions" count={data.positions.length} />
         {data.positions.length === 0
@@ -179,3 +181,20 @@ export function Empty({ text }: { text: string }) {
   return <div className="card px-4 py-10 text-center text-sm text-muted">{text}</div>;
 }
 
+
+/** Positions that belong to option strategies are managed (and adjusted) as a group on the Strategies page. */
+function StrategiesBanner() {
+  const { data } = useMyStrategies();
+  const open = data?.open || [];
+  if (!open.length) return null;
+  const needs = open.filter((x) => x.health?.level !== "ok" && !x.health?.good).length;
+  const goMine = () => { try { localStorage.setItem("stratMode", "mine"); } catch { /* private mode */ } location.hash = "/strategy"; };
+  return (
+    <button onClick={goMine} className={clsx("card flex w-full items-center gap-3 px-4 py-3 text-left text-sm transition hover:bg-raised", needs && "border-down/40")}>
+      <Layers size={18} className="text-accent" />
+      <span className="flex-1"><b>{open.length} option strateg{open.length > 1 ? "ies" : "y"} open</b>
+        <span className="text-muted"> · {needs ? <span className="font-semibold text-down">{needs} need attention</span> : "all on track"}. Manage and adjust them as a group.</span></span>
+      <ChevronRight size={16} className="text-muted" />
+    </button>
+  );
+}
