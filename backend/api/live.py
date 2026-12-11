@@ -126,10 +126,16 @@ def _with_chg(q: dict) -> dict:
 
 
 # ---------------- events (fills, stops, targets) ----------------
-def add_event(text: str, kind: str = "info"):
+def add_event(text: str, kind: str = "info", link: str | None = None):
+    """Toast it live and keep it for the notification bell (saved in the paper DB, so it survives restarts)."""
     global _seq
+    nid = None
+    try:
+        nid = engine.add_notification(text, kind, link)
+    except Exception as e:                               # a DB hiccup must never stop the fill / alert itself
+        log.warning("notification not saved: %s", e)
     _seq += 1
-    _events.append(dict(seq=_seq, at=dt.datetime.now().strftime("%H:%M:%S"), text=text, kind=kind))
+    _events.append(dict(seq=_seq, id=nid, at=dt.datetime.now().strftime("%H:%M:%S"), text=text, kind=kind, link=link))
     log.info("event: %s", text)
 
 
@@ -162,11 +168,11 @@ def _engine_loop():
             keys = engine.watched_keys()
             if keys and not engine.daemon_alive():     # the old AI assistant process manages positions when running
                 for e in catchup.run():                 # stops / targets that fired while the server was asleep
-                    add_event(f"(while away) {e}", _kind(e))
+                    add_event(f"(while away) {e}", _kind(e), "portfolio")
                 q = quotes(keys)
                 catchup.mark_checked()
                 for e in engine.tick(q, setting("square_off")):
-                    add_event(e, _kind(e))
+                    add_event(e, _kind(e), "portfolio")
         except Exception as e:
             log.warning("engine loop: %s", e)
         time.sleep(ENGINE_EVERY)

@@ -182,9 +182,9 @@ def place_order(body: dict = Body(...)):
     except trading.OrderError as e:
         _err(e)
     if o["status"] == "FILLED":
-        live.add_event(f"{'Bought' if o['side'] == 'BUY' else 'Sold'} {o['symbol']} × {o['qty']} @ {o['fill_price']:.2f}")
+        live.add_event(f"{'Bought' if o['side'] == 'BUY' else 'Sold'} {o['symbol']} × {o['qty']} @ {o['fill_price']:.2f}", link="portfolio")
     elif o["status"] == "PENDING":
-        live.add_event(f"Limit {o['side']} {o['symbol']} × {o['qty']} @ {o['limit_price']:.2f} placed")
+        live.add_event(f"Limit {o['side']} {o['symbol']} × {o['qty']} @ {o['limit_price']:.2f} placed", link="orders")
     return o
 
 
@@ -296,8 +296,25 @@ def reset(body: dict = Body(...)):
     if not 10_000 <= cap <= 100_000_000:
         raise HTTPException(400, "Capital must be between ₹10,000 and ₹10 crore")
     engine.reset(cap)
-    live.add_event(f"Account reset to ₹{cap:,.0f}")
+    live.add_event(f"Account reset to ₹{cap:,.0f}", link="portfolio")
     return trading.portfolio()
+
+
+@app.get("/api/notifications", dependencies=[Depends(require)])
+def notifications(limit: int = 30, before: int | None = None, unread: bool = False):
+    return engine.notifications(max(1, min(limit, 100)), before, unread)
+
+
+@app.post("/api/notifications/seen", dependencies=[Depends(require)])
+def notifications_seen():
+    engine.mark_seen()
+    return dict(ok=True)
+
+
+@app.post("/api/notifications/read", dependencies=[Depends(require)])
+def notifications_read(body: dict = Body(default={})):
+    engine.mark_read(body.get("id"))
+    return dict(ok=True)
 
 
 @app.get("/api/events", dependencies=[Depends(require)])

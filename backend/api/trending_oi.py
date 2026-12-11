@@ -341,7 +341,7 @@ def check_breakouts(now: dt.datetime | None = None, notify=None) -> list[str]:
                     f"({b['range_lo']:,.0f}–{b['range_hi']:,.0f}), {'put' if up else 'call'} writers adding"
                     + (f", {'call' if up else 'put'} writers covering" if b["both"] else "")
                     + f" ({b['flow']:+.0f}% flow){', OI ahead of price' if b['ahead'] else ''}. Price {r['ltp']:,.2f}. See Scanner → Trending OI.")
-            notify(text, "profit" if up else "loss")
+            notify(text, "profit" if up else "loss", f"scanner:trendoi:{d['segment']}:{sym}")
             sent.append(text)
     return sent
 

@@ -61,6 +61,10 @@ export function Strategy() {
   type Mode = "builder" | "ideas" | "mine";
   const [mode, setModeRaw] = useState<Mode>(() => saved("stratMode", "ideas") as Mode);
   const setMode = (m: Mode) => { setModeRaw(m); keep("stratMode", m); };
+  useEffect(() => {                                                // a notification can ask for "My strategies"
+    const f = (e: Event) => setModeRaw((e as CustomEvent<Mode>).detail);
+    window.addEventListener("strat-mode", f); return () => window.removeEventListener("strat-mode", f);
+  }, []);
   const { data: mine } = useMyStrategies();
   const needs = (mine?.open || []).filter((x) => x.health?.level !== "ok" && !x.health?.good).length;
   const pending = useRef<{ symbol: string; legs: Leg[]; name: string; expiry: string } | null>(null);

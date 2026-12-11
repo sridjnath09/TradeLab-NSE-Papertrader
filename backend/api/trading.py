@@ -179,7 +179,7 @@ def exit_position(pid: int) -> dict:
         raise OrderError("No price available to exit at")
     if not engine.exit_position(pid, float(px), "MANUAL"):
         raise OrderError("Position was already closed")
-    live.add_event(f"Exited {p['symbol']} @ {px:.2f}")
+    live.add_event(f"Exited {p['symbol']} @ {px:.2f}", link="portfolio")
     return dict(ok=True, price=px)
 
 

@@ -47,4 +47,4 @@ export type PadData = Instrument & { root: string; quote: Quote; kinds: ("EQ" | 
 export type ChainLeg = { key?: string; ltp?: number; bid?: number; ask?: number; iv?: number; delta?: number; theta?: number; oi?: number };
 export type Chain = { spot: number; lot: number; mult: number; atm: number | null; rows: { strike: number; CE: ChainLeg; PE: ChainLeg }[] };
 
-export type EventMsg = { seq: number; at: string; text: string; kind: "info" | "profit" | "loss" };
+export type EventMsg = { seq: number; id: number | null; at: string; text: string; kind: "info" | "profit" | "loss"; link: string | null };

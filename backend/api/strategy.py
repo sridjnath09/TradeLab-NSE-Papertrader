@@ -154,7 +154,7 @@ def place(body: dict) -> dict:
                                note=name, margin_per_lot=per_short_lot if g["side"] == "SELL" else None, strategy_id=sid)
         done.append(_clean(o))
         if o["status"] == "FILLED":
-            live.add_event(f"{name}: {'bought' if g['side'] == 'BUY' else 'sold'} {sym} × {o['qty']} @ {o['fill_price']:.2f}")
+            live.add_event(f"{name}: {'bought' if g['side'] == 'BUY' else 'sold'} {sym} × {o['qty']} @ {o['fill_price']:.2f}", link="strategy")
     filled = sum(o["status"] == "FILLED" for o in done)
     got = [dict(side=o["side"], opt=o["opt_type"], strike=o["strike"], lots=o["qty"] * mult, price=o["fill_price"])
            for o in done if o["status"] == "FILLED"]

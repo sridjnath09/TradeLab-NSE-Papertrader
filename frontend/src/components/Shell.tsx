@@ -16,6 +16,7 @@ import { Scanner } from "../pages/Scanner";
 import { Strategy } from "../pages/Strategy";
 import { OrderPad } from "./OrderPad";
 import { Settings } from "./Settings";
+import { NotificationBell } from "./Notifications";
 import { Toasts } from "./Toasts";
 
 const INDICES: [string, string][] = [["NIFTY", "NSE_INDEX|Nifty 50"], ["SENSEX", "BSE_INDEX|SENSEX"], ["BANKNIFTY", "NSE_INDEX|Nifty Bank"], ["VIX", "NSE_INDEX|India VIX"]];
@@ -63,6 +64,7 @@ export function Shell({ onLogout }: { onLogout: () => void }) {
             </button>
           )}
           <MarketDots st={st} live={connected} />
+          <NotificationBell />
           <button className="btn-ghost p-2" title="Theme" onClick={toggle}>{dark ? <Sun size={17} /> : <Moon size={17} />}</button>
           <button className="btn-ghost p-2" title="Settings" onClick={() => setSettings(true)}><Cog size={17} /></button>
           <button className="btn-ghost p-2" title="Sign out" onClick={onLogout}><LogOut size={17} /></button>

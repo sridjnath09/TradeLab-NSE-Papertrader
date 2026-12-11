@@ -321,7 +321,7 @@ def apply(sid: int, actions: list[dict]) -> dict:
     engine.update_strategy(sid, adjustments=(s.get("adjustments") or 0) + 1,
                            **({"status": "OPEN", "closed_at": None} if still_open else {}))
     text = f"{s['name']} adjusted: " + "; ".join(msgs)
-    live.add_event(text)
+    live.add_event(text, link="strategy")
     return dict(ok=True, message=text)
 
 
@@ -333,5 +333,5 @@ def exit_all(sid: int) -> dict:
         trading.exit_position(p["id"])
     s = next((x for x in engine.strategies(None) if x["id"] == sid), {})
     total = sum(p["pnl"] or 0 for p in engine.strategy_positions(sid, "CLOSED"))
-    live.add_event(f"Closed {s.get('name', 'strategy')}: P&L ₹{total:,.0f}")
+    live.add_event(f"Closed {s.get('name', 'strategy')}: P&L ₹{total:,.0f}", "profit" if total > 0 else "loss" if total < 0 else "info", "strategy")
     return dict(ok=True, pnl=total)

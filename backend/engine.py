@@ -93,6 +93,12 @@ CREATE TABLE IF NOT EXISTS proposals (
     shadow_exit REAL, shadow_exit_at TEXT, shadow_reason TEXT, shadow_pnl REAL
 );
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS notifications (        -- the bell: fills, stops, targets, alerts (newest kept, see NOTES_KEEP)
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at TEXT NOT NULL, text TEXT NOT NULL, kind TEXT DEFAULT 'info',
+    link TEXT,                                    -- where a click goes: "portfolio", "scanner:trendoi:Index:NIFTY 50" ...
+    read INTEGER DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS strategies (          -- option strategies placed from the builder; legs are positions
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     created_at TEXT NOT NULL,
@@ -523,6 +529,51 @@ def kv_get(k: str, default: str | None = None) -> str | None:
 def kv_set(k: str, v: str, urgent: bool = True):
     with db(urgent) as con:
         con.execute("INSERT INTO kv VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (k, v))
+
+
+# ---------- notifications (the bell) ----------
+NOTES_KEEP = 500
+
+
+def add_notification(text: str, kind: str = "info", link: str | None = None) -> int:
+    with db(urgent=False) as con:
+        nid = con.execute("INSERT INTO notifications (at, text, kind, link) VALUES (?, ?, ?, ?)", (now(), text, kind, link)).lastrowid
+        con.execute("DELETE FROM notifications WHERE id <= ?", (nid - NOTES_KEEP,))
+    return nid
+
+
+def notifications(limit: int = 30, before: int | None = None, unread_only: bool = False) -> dict:
+    """Newest first. `unseen` (the badge) counts items newer than the last time the bell was opened; `unread` the ones
+    not clicked yet (Facebook style: opening clears the badge, items stay highlighted until clicked or marked read)."""
+    where, args = ["1=1"], []
+    if before:
+        where.append("id < ?"); args.append(before)
+    if unread_only:
+        where.append("read = 0")
+    with db() as con:
+        rows = [dict(r) for r in con.execute(f"SELECT * FROM notifications WHERE {' AND '.join(where)} ORDER BY id DESC LIMIT ?",
+                                             (*args, limit + 1))]
+        seen = int((con.execute("SELECT v FROM kv WHERE k='notes_seen'").fetchone() or [0])[0])
+        unread = con.execute("SELECT COUNT(*) FROM notifications WHERE read = 0").fetchone()[0]
+        unseen = con.execute("SELECT COUNT(*) FROM notifications WHERE id > ?", (seen,)).fetchone()[0]
+    for r in rows:
+        r["read"] = bool(r["read"])
+    return dict(items=rows[:limit], has_more=len(rows) > limit, unread=unread, unseen=unseen)
+
+
+def mark_seen():
+    with db(urgent=False) as con:
+        top = con.execute("SELECT COALESCE(MAX(id), 0) FROM notifications").fetchone()[0]
+        con.execute("INSERT INTO kv VALUES ('notes_seen', ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (str(top),))
+
+
+def mark_read(nid: int | None = None):
+    """One notification, or all of them when nid is None."""
+    with db(urgent=False) as con:
+        if nid is None:
+            con.execute("UPDATE notifications SET read = 1 WHERE read = 0")
+        else:
+            con.execute("UPDATE notifications SET read = 1 WHERE id = ?", (nid,))
 
 
 def daemon_alive(max_age: float = 10.0) -> bool:
