@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
+import pickle
 import threading
 import time
 
@@ -26,7 +27,7 @@ import pandas as pd
 
 import market
 from scanner import data, ta
-from scanner.universe import build
+from scanner.universe import CACHE, build
 
 log = logging.getLogger("entries")
 
@@ -47,6 +48,8 @@ TF_MIN = {"15m": 15, "30m": 30, "1h": 60}
 GROUPS = {"intraday": ("15m", "30m", "1h"), "swing": ("1D", "1W")}
 NSE_CLOSE = dt.time(15, 30)
 IDLE = 15 * 60           # stop refreshing a group nobody has looked at for this long
+AUTO = (dt.time(9, 0), dt.time(15, 45))   # weekdays: keep both scans fresh whether or not anyone is looking
+FILE = CACHE / "entries.pkl"             # last results, so a restart/deploy shows them at once (synced by cachesync)
 
 
 # ---------------- pure signal logic ----------------
@@ -224,6 +227,45 @@ def _due(g: str, now: dt.datetime) -> bool:
     return now.weekday() < 5 and now >= close > asof
 
 
+def _save():
+    try:
+        CACHE.mkdir(exist_ok=True)
+        snap = {g: dict(rows=st["rows"], asof=st["asof"], universe=st["universe"]) for g, st in _state.items() if st["rows"] is not None}
+        tmp = FILE.with_suffix(".tmp")
+        with open(tmp, "wb") as f:
+            pickle.dump(snap, f)
+        tmp.replace(FILE)
+        import cachesync
+        cachesync.changed(FILE.name)
+    except Exception as e:
+        log.warning("entries save: %s", e)
+
+
+_loaded = False
+
+
+def _load():
+    """Last saved results (up to 4 days old: covers a weekend) for groups that have none yet."""
+    global _loaded
+    if _loaded:
+        return
+    _loaded = True
+    try:
+        with open(FILE, "rb") as f:
+            snap = pickle.load(f)
+        for g, v in snap.items():
+            if g in _state and _state[g]["rows"] is None and time.time() - v["asof"] < 4 * 86400:
+                _state[g].update(rows=v["rows"], asof=v["asof"], universe=v["universe"])
+    except FileNotFoundError:
+        pass
+    except Exception as e:
+        log.warning("entries load: %s", e)
+
+
+def _auto(now: dt.datetime) -> bool:
+    return now.weekday() < 5 and AUTO[0] <= now.time() <= AUTO[1]
+
+
 def _run(g: str):
     s = _state[g]
     s.update(busy=True, force=False, error=None)
@@ -233,6 +275,7 @@ def _run(g: str):
     try:
         rows, n = SCANS[g](progress)
         s.update(rows=rows, universe=n, asof=time.time())
+        _save()
     except Exception as e:
         log.warning("entries %s: %s", g, e)
         s["error"] = f"{type(e).__name__}: {e}"
@@ -244,8 +287,9 @@ def _run(g: str):
 def _loop():
     while True:
         now = dt.datetime.now()
-        for g, s in _state.items():
-            if time.time() - s["want"] > IDLE:
+        for g in ("swing", "intraday"):                          # swing first: ~10 s, intraday ~1 min cold
+            s = _state[g]
+            if time.time() - s["want"] > IDLE and not _auto(now):
                 continue
             if _due(g, now) and (s["rows"] is None or s["force"] or data.LIMIT.budget_ok(0.6)):
                 _run(g)
@@ -271,9 +315,16 @@ def _clean(x):
     return x
 
 
+def start():
+    """With the app: show the last saved results at once and keep both scans fresh during market hours."""
+    _load()
+    _ensure()
+
+
 def payload(group: str, force: bool = False) -> dict:
     if group not in GROUPS:
         raise ValueError(f"group must be one of {list(GROUPS)}")
+    _load()
     s = _state[group]
     s["want"] = time.time()
     if force and not s["busy"]:

@@ -25,6 +25,7 @@ const LABEL: Record<string, string> = { top: "Top ideas", entries: "Fresh entrie
 const TAB_GROUPS: [string, string[]][] = [["Scans", ["top", "entries", "setups", "screener"]],
   ["F&O tools", ["futoi", "cycle", "options", "oichange", "trendoi", "triggers", "uoa", "traps", "straddle"]]];
 const NSE_ONLY = ["cycle", "triggers", "uoa", "traps", "straddle"];
+const NOT_STOCKS = ["trendoi"];                                   // Trending OI: indices and MCX only
 const MARKETS: [Seg, string, typeof Landmark][] = [["Index", "Indices", Landmark], ["Stock", "Stocks", Building2], ["Commodity", "MCX", Flame]];
 const TOOL_TABS: Record<string, () => JSX.Element> = { entries: EntriesView, options: OptionsView, oichange: OIChangeView, trendoi: TrendingOIView, triggers: TriggersView,
   straddle: StraddleView, cycle: CycleView, uoa: UOAView, traps: TrapsView };
@@ -43,7 +44,8 @@ export function Scanner() {
     window.setTimeout(() => qc.invalidateQueries({ queryKey: ["scan", seg] }), 8000);
   };
   const rows = data?.rows || [];
-  const Tool = TOOL_TABS[tab];
+  const view = seg === "Stock" && NOT_STOCKS.includes(tab) ? "oichange" : tab;   // hidden for stocks: nearest OI view instead
+  const Tool = TOOL_TABS[view];
 
   return (
     <div className="flex min-h-full">
@@ -71,12 +73,12 @@ export function Scanner() {
             <div key={g} className="flex shrink-0 flex-col">
               <span className="px-2 text-[9.5px] font-bold uppercase tracking-wider text-faint">{g}</span>
               <div className="flex">
-                {keys.map((k) => {
+                {keys.filter((k) => !(seg === "Stock" && NOT_STOCKS.includes(k))).map((k) => {
                   const na = seg === "Commodity" && NSE_ONLY.includes(k);
                   return (
                     <button key={k} onClick={() => setTab(k)} title={na ? "NSE/BSE only: switch Market to Indices or Stocks" : undefined}
                       className={clsx("-mb-px whitespace-nowrap border-b-2 px-2.5 pb-2 pt-1 text-[13px] font-semibold transition",
-                        tab === k ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink", na && "opacity-40")}>
+                        view === k ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink", na && "opacity-40")}>
                       {LABEL[k]}
                     </button>
                   );
@@ -88,9 +90,9 @@ export function Scanner() {
 
         {Tool ? <Tool />
           : isLoading || data?.status === "loading" ? <Loading seg={seg} />
-          : tab === "top" ? <TopIdeas rows={rows} seg={seg} />
-          : tab === "setups" ? <SetupGroups rows={rows} seg={seg} />
-          : tab === "screener" ? <Screener rows={rows} seg={seg} />
+          : view === "top" ? <TopIdeas rows={rows} seg={seg} />
+          : view === "setups" ? <SetupGroups rows={rows} seg={seg} />
+          : view === "screener" ? <Screener rows={rows} seg={seg} />
           : <FuturesOI rows={rows} />}
         <p className="text-[10px] leading-relaxed text-faint">
           This is analysis, not financial advice. Scores blend daily and weekly trend (plus 1H/15m for the shortlist), setups, futures OI build-up and

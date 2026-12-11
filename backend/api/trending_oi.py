@@ -78,6 +78,8 @@ def _inputs(symbol: str, expiry: str | None, day: str | None, width: int) -> dic
     r = ins.row(symbol)
     if not r:
         raise ValueError("Unknown instrument")
+    if r["segment"] == "Stock":
+        raise ValueError("Trending OI covers indices and MCX, not stocks")
     key = ins.option_key(r)
     mcx = r["segment"] == "Commodity"
     exps = ins.expiries(key)[:6]

@@ -129,7 +129,9 @@ export function JobLoading({ job, what }: { job?: JobResp<unknown>; what: string
 }
 
 export function JobStamp({ job, onRefresh }: { job?: JobResp<unknown>; onRefresh: () => void }) {
-  const t = job?.asof ? new Date(job.asof * 1000).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : "";
+  const at = job?.asof ? new Date(job.asof * 1000) : null;
+  const t = at ? (at.toDateString() === new Date().toDateString() ? "" : at.toLocaleDateString("en-IN", { day: "2-digit", month: "short" }) + ", ")
+    + at.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : "";
   return (
     <div className="ml-auto flex items-center gap-1 text-[11px] text-faint">
       {job?.busy ? `updating ${job.progress[0]}/${job.progress[1]}…` : t && `as of ${t}`}

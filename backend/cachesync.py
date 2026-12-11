@@ -15,7 +15,7 @@ import time
 import market
 from scanner.universe import CACHE
 
-NAMES = ("daily_store.pkl", "mcx_contracts.pkl", "fut_hist.pkl", "traps.pkl")
+NAMES = ("daily_store.pkl", "mcx_contracts.pkl", "fut_hist.pkl", "traps.pkl", "entries.pkl")
 PREFIX, UPLOAD_EVERY = "web-cache/", 600
 log = logging.getLogger("cachesync")
 _dirty: set[str] = set()

@@ -191,3 +191,5 @@ def start():
         _engine_thread.start()
     from api import trending_oi
     trending_oi.start_watch()                           # live breakout alerts (Trending OI)
+    from scanner import entries
+    entries.start()                                     # Fresh entries: saved results now, kept fresh in market hours
