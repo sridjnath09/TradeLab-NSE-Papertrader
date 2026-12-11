@@ -20,7 +20,7 @@ from fastapi.staticfiles import StaticFiles
 import engine
 import market
 from api import adjust, analysis, auth, fno_tools, ideas, instruments as ins, live, scanner_api, strategy, trading, trending_oi
-from scanner import data
+from scanner import data, entries
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 os.environ.setdefault("TZ", "Asia/Kolkata")
@@ -316,6 +316,11 @@ def _bad(fn, *a, **kw):
 @app.get("/api/scan", dependencies=[Depends(require)])
 def scan(seg: str = "Stock", intraday: bool = True, force: bool = False):
     return _bad(scanner_api.scan_payload, seg, intraday, force)
+
+
+@app.get("/api/entries", dependencies=[Depends(require)])
+def fresh_entries(group: str = "intraday", force: bool = False):
+    return _bad(entries.payload, group, force)
 
 
 @app.post("/api/scan/intraday", dependencies=[Depends(require)])
