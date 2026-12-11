@@ -25,17 +25,20 @@ const SENT: Record<string, string> = { "Strong bullish": "bg-up text-white", Bul
   "Turning bearish": "bg-warn/15 text-down ring-1 ring-down/50", "Turning bullish": "bg-warn/15 text-up ring-1 ring-up/50" };
 const dayLabel = (s: string) => new Date(s + "T00:00").toLocaleDateString("en-IN", { weekday: "short", day: "2-digit", month: "short" });
 
+const kept: { mode: "live" | "hist"; day?: string; interval: number; width: number } = { mode: "live", interval: 10, width: 7 };
+
 /** Trending OI (OI Pulse style): call vs put OI change on the strikes near the money, interval by interval. */
 export function TrendingOIView() {
   const { syms, symbol, setSym } = useUnderlying();
   const [exp, setExp] = useState<string | undefined>();
-  const [mode, setMode] = useState<"live" | "hist">("live");
-  const [day, setDay] = useState<string | undefined>();
-  const [interval, setIntv] = useState(10);
-  const [width, setWidth] = useState(7);
+  const [mode, setMode] = useState<"live" | "hist">(kept.mode);
+  const [day, setDay] = useState<string | undefined>(kept.day);
+  const [interval, setIntv] = useState(kept.interval);
+  const [width, setWidth] = useState(kept.width);
+  Object.assign(kept, { mode, day, interval, width });               // remembered when you come back to the tab
   const { data, isLoading, isFetching, error } = useQuery({
     queryKey: ["trending-oi", symbol, exp, mode === "hist" ? day : null, interval, width], enabled: !!symbol, placeholderData: keepPreviousData, retry: false,
-    refetchInterval: mode === "live" ? 60_000 : false,
+    refetchInterval: mode === "live" ? 60_000 : false, staleTime: 30_000, gcTime: 30 * 60_000,
     queryFn: () => api.get<TO>(`/api/trending-oi?symbol=${encodeURIComponent(symbol!)}&interval=${interval}&width=${width}${exp ? `&expiry=${exp}` : ""}${mode === "hist" && day ? `&day=${day}` : ""}`),
   });
   const same = data?.symbol === symbol;

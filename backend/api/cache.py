@@ -30,3 +30,46 @@ def ttl_cache(seconds: float, maxsize: int = 512):
         wrap.cache_clear = store.clear
         return wrap
     return deco
+
+
+def swr_cache(fresh: float, stale: float, maxsize: int = 128):
+    """Stale-while-revalidate: a result younger than `fresh` is returned as is; one up to `stale` old is returned at
+    once while a single background thread refreshes it; anything older (or missing) is computed in the caller."""
+    def deco(fn):
+        store: dict = {}
+        busy: set = set()
+        lock = threading.Lock()
+
+        def refresh(k, a, kw):
+            try:
+                v = fn(*a, **kw)
+                with lock:
+                    store[k] = (time.time(), v)
+            except Exception:
+                pass                                                  # keep serving the old value; next call retries
+            finally:
+                with lock:
+                    busy.discard(k)
+
+        @functools.wraps(fn)
+        def wrap(*a, **kw):
+            k = (a, tuple(sorted(kw.items())))
+            now = time.time()
+            with lock:
+                hit = store.get(k)
+                if hit and now - hit[0] < stale:
+                    if now - hit[0] >= fresh and k not in busy:
+                        busy.add(k)
+                        threading.Thread(target=refresh, args=(k, a, kw), daemon=True).start()
+                    return hit[1]
+            v = fn(*a, **kw)
+            with lock:
+                store[k] = (time.time(), v)
+                if len(store) > maxsize:
+                    for old in sorted(store, key=lambda x: store[x][0])[: len(store) - maxsize]:
+                        store.pop(old, None)
+            return v
+
+        wrap.cache_clear = store.clear
+        return wrap
+    return deco

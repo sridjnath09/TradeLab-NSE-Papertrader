@@ -34,7 +34,7 @@ import pandas as pd
 
 import market
 from api import instruments as ins
-from api.cache import ttl_cache
+from api.cache import swr_cache, ttl_cache
 from scanner import data
 
 log = logging.getLogger("trending_oi")
@@ -58,14 +58,26 @@ def _label(strength: float) -> str:
     return "Neutral" if a < WEAK else (f"Strong {side.lower()}" if a >= STRONG else side)
 
 
-@ttl_cache(45)
+@ttl_cache(10)
 def trending(symbol: str, expiry: str | None = None, day: str | None = None, interval: int = 10, width: int = 7) -> dict:
-    r = ins.row(symbol)
-    if not r:
-        raise ValueError("Unknown instrument")
     if interval not in INTERVALS:
         raise ValueError(f"Interval must be one of {INTERVALS}")
     width = max(2, min(int(width), 15))
+    x = _inputs(symbol, expiry, day, width)       # the slow part (chain + minute candles), shared by every interval
+    r, exps, exp, sessions, d, notice, prev, t0, t1, u, ref, sel, keys, squeeze_pts, frames = (x[k] for k in (
+        "r", "exps", "exp", "sessions", "d", "notice", "prev", "t0", "t1", "u", "ref", "sel", "keys", "squeeze_pts", "frames"))
+    return _build(symbol, interval, width, r, exps, exp, sessions, d, notice, prev, t0, t1, u, ref, sel, keys, squeeze_pts,
+                  frames, x["fetched"])
+
+
+@swr_cache(45, 1800)
+def _inputs(symbol: str, expiry: str | None, day: str | None, width: int) -> dict:
+    """Everything that needs Upstox: kept 45 s, then served while a background refresh runs (up to 30 min old), so
+    switching interval or coming back to the tab doesn't wait on ~30 candle downloads."""
+    fetched = dt.datetime.now()
+    r = ins.row(symbol)
+    if not r:
+        raise ValueError("Unknown instrument")
     key = ins.option_key(r)
     mcx = r["segment"] == "Commodity"
     exps = ins.expiries(key)[:6]
@@ -106,7 +118,12 @@ def trending(symbol: str, expiry: str | None = None, day: str | None = None, int
     iv = (sum(ivs) / len([v for v in ivs if v]) if any(ivs) else 0) / 100
     squeeze_pts = SQUEEZE * ref * (iv / np.sqrt(252) if iv else 0.008)
     frames = data.intraday_many([k for k in keys.values() if k], 1, 7, ttl=60)
+    return dict(r=r, exps=exps, exp=exp, sessions=sessions, d=d, notice=notice, prev=prev, t0=t0, t1=t1, u=u, ref=ref, sel=sel,
+                keys=keys, squeeze_pts=squeeze_pts, frames=frames, fetched=fetched)
 
+
+def _build(symbol, interval, width, r, exps, exp, sessions, d, notice, prev, t0, t1, u, ref, sel, keys, squeeze_pts, frames,
+           fetched) -> dict:
     grid_end = min(t1, u.index[-1].to_pydatetime() + dt.timedelta(minutes=1))
     stamps = []
     t = t0 + dt.timedelta(minutes=interval)
@@ -214,7 +231,7 @@ def trending(symbol: str, expiry: str | None = None, day: str | None = None, int
                 base_day=prev.isoformat() if prev else None, interval=interval, width=width, strikes=[float(x["strike"]) for x in sel],
                 spot=float(u.close.iloc[-1]), open=ref, rows=rows[::-1], per_strike=per_strike, summary=_summary(rows),
                 flow_minutes=W * interval, squeeze_pts=squeeze_pts, notice=notice,
-                as_of=dt.datetime.now().strftime("%H:%M:%S"))
+                as_of=fetched.strftime("%H:%M:%S"))
 
 
 def _side(label: str) -> int:
