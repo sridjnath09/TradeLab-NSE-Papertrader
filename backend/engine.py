@@ -93,6 +93,16 @@ CREATE TABLE IF NOT EXISTS proposals (
     shadow_exit REAL, shadow_exit_at TEXT, shadow_reason TEXT, shadow_pnl REAL
 );
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS swing_recs (          -- swing top-5 picks and how each played out (see api/swing_track.py)
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    signal_date TEXT NOT NULL, rank INTEGER, symbol TEXT NOT NULL, key TEXT NOT NULL, name TEXT, sector TEXT,
+    score REAL, entry REAL, stop REAL, t1 REAL, t2 REAL, risk_pct REAL,
+    pop REAL, pop_n INTEGER, hold_med REAL, hold_p25 REAL, hold_p75 REAL,  -- the historical record shown with the pick
+    source TEXT NOT NULL,                         -- live: recorded that evening; backfill: rebuilt from the replay
+    status TEXT NOT NULL, fill_date TEXT, fill REAL, exit_date TEXT, exit REAL, r REAL, held INTEGER, half INTEGER DEFAULT 0,
+    created_at TEXT, updated_at TEXT,
+    UNIQUE (signal_date, key)
+);
 CREATE TABLE IF NOT EXISTS notifications (        -- the bell: fills, stops, targets, alerts (newest kept, see NOTES_KEEP)
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     at TEXT NOT NULL, text TEXT NOT NULL, kind TEXT DEFAULT 'info',

@@ -199,3 +199,5 @@ def start():
     trending_oi.start_watch()                           # live breakout alerts (Trending OI)
     from scanner import entries
     entries.start()                                     # Fresh entries: saved results now, kept fresh in market hours
+    from scanner import swing
+    swing.start()                                       # Swing top 5: after each close (+ track record)

@@ -19,8 +19,9 @@ from fastapi.staticfiles import StaticFiles
 
 import engine
 import market
+from api import swing_track
 from api import adjust, analysis, auth, fno_tools, ideas, instruments as ins, live, scanner_api, strategy, trading, trending_oi
-from scanner import data, entries
+from scanner import data, entries, swing
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 os.environ.setdefault("TZ", "Asia/Kolkata")
@@ -333,6 +334,23 @@ def _bad(fn, *a, **kw):
 @app.get("/api/scan", dependencies=[Depends(require)])
 def scan(seg: str = "Stock", intraday: bool = True, force: bool = False):
     return _bad(scanner_api.scan_payload, seg, intraday, force)
+
+
+@app.get("/api/swing", dependencies=[Depends(require)])
+def swing_picks(force: bool = False):
+    st = swing.state(force)
+    res = st["result"]
+    if res:
+        act = swing_track.active()
+        res = {**res, "picks": [dict(p, active=act.get(p["key"]) if act.get(p["key"], {}).get("signal_date") != res["signal_date"] else None)
+                                for p in res["picks"]]}
+    return dict(status="ready" if res else "loading", busy=st["busy"], progress=list(st["progress"]), error=st["error"],
+                result=None if res is None else entries._clean({k: v for k, v in res.items() if k != "track"}))
+
+
+@app.get("/api/swing/history", dependencies=[Depends(require)])
+def swing_history():
+    return entries._clean(swing_track.history())
 
 
 @app.get("/api/entries", dependencies=[Depends(require)])
