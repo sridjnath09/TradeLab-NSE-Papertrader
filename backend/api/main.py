@@ -13,13 +13,13 @@ import time
 from contextlib import asynccontextmanager
 
 from fastapi import Body, Depends, FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 
 import engine
 import market
-from api import swing_track
+from api import review, swing_track, upstox_link
 from api import adjust, analysis, auth, fno_tools, ideas, instruments as ins, live, scanner_api, strategy, trading, trending_oi
 from scanner import data, entries, swing
 
@@ -334,6 +334,81 @@ def _bad(fn, *a, **kw):
 @app.get("/api/scan", dependencies=[Depends(require)])
 def scan(seg: str = "Stock", intraday: bool = True, force: bool = False):
     return _bad(scanner_api.scan_payload, seg, intraday, force)
+
+
+# ---------------- portfolio review (paper account + real Upstox holdings, read-only) ----------------
+def _base_url(request: Request) -> str:
+    """This app's public address, for the OAuth callback (Render terminates HTTPS in front of the app)."""
+    import market
+    pub = market.env_value("PUBLIC_URL")
+    if pub:
+        return pub.rstrip("/")
+    proto = request.headers.get("x-forwarded-proto") or request.url.scheme
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
+    return f"{proto}://{host}"
+
+
+@app.get("/api/review/paper", dependencies=[Depends(require)])
+def review_paper():
+    return review.review()
+
+
+@app.get("/api/upstox/status", dependencies=[Depends(require)])
+def upstox_status():
+    snap = upstox_link.snapshot()
+    return dict(connected=upstox_link.connected(), snapshot_at=snap and snap.get("at"), tools=snap and snap.get("tools"))
+
+
+@app.get("/api/upstox/login", dependencies=[Depends(require)])
+def upstox_login(request: Request):
+    try:
+        return RedirectResponse(upstox_link.login_url(_base_url(request) + "/api/upstox/callback"), status_code=302)
+    except Exception as e:                                            # never leave the user on a raw error page
+        return RedirectResponse("/?upstox=" + _q(f"Couldn't start the Upstox login: {e}") + "#/portfolio", status_code=302)
+
+
+def _q(s: str) -> str:
+    from urllib.parse import quote
+    return quote(s[:200], safe="")
+
+
+@app.get("/api/upstox/callback", dependencies=[Depends(require)])
+def upstox_callback(code: str | None = None, state: str | None = None, error: str | None = None, error_description: str | None = None):
+    if error in ("invalid_client", "unauthorized_client"):
+        upstox_link.forget_client()                                   # Upstox forgot this app: register again next time
+    if error or not code or not state:
+        return RedirectResponse("/?upstox=" + _q(error_description or error or "Login was cancelled") + "#/portfolio", status_code=302)
+    try:
+        upstox_link.finish_login(code, state)
+        upstox_link.fetch()
+        return RedirectResponse("/?upstox=ok#/portfolio", status_code=302)
+    except Exception as e:
+        return RedirectResponse("/?upstox=" + _q(str(e)) + "#/portfolio", status_code=302)
+
+
+@app.post("/api/upstox/refresh", dependencies=[Depends(require)])
+def upstox_refresh():
+    if not upstox_link.connected():
+        return dict(ok=False, need_login=True)
+    try:
+        upstox_link.fetch()
+        return dict(ok=True)
+    except upstox_link.LinkError as e:
+        return dict(ok=False, need_login=not upstox_link.connected(), message=str(e))
+
+
+@app.post("/api/upstox/forget", dependencies=[Depends(require)])
+def upstox_forget():
+    upstox_link.forget()
+    return dict(ok=True)
+
+
+@app.get("/api/review/upstox", dependencies=[Depends(require)])
+def review_upstox():
+    snap = upstox_link.snapshot()
+    if not snap:
+        return dict(empty=True, connected=upstox_link.connected())
+    return {**review.holdings_review(snap), "connected": upstox_link.connected(), "tools": snap.get("tools"), "used": snap.get("used")}
 
 
 @app.get("/api/swing", dependencies=[Depends(require)])

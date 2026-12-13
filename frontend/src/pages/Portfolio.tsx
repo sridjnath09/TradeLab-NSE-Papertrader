@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronRight, Layers, Loader2, Pencil, X } from "lucide-react";
 import clsx from "clsx";
@@ -9,12 +9,33 @@ import type { Account, Order, Position } from "../lib/types";
 import { Price } from "../components/Price";
 import { useMyStrategies } from "../components/MyStrategies";
 import { inrShort, inrSigned, pct, px, tone } from "../lib/format";
+import { ReviewView } from "./ReviewView";
+
+let keptView: "positions" | "review" = "positions";
 
 export function Portfolio() {
   const { data, isLoading } = usePortfolio();
+  const toast = useUI((s) => s.toast);
+  const [view, setViewRaw] = useState<"positions" | "review">(() => (new URLSearchParams(location.search).get("upstox") ? "review" : keptView));
+  const setView = (v: "positions" | "review") => { keptView = v; setViewRaw(v); };
+  useEffect(() => {                                    // back from the Upstox login (?upstox=ok or an error message)
+    const u = new URLSearchParams(location.search).get("upstox");
+    if (!u) return;
+    keptView = "review";
+    toast(u === "ok" ? "Fetched your Upstox portfolio (read-only)" : u, u === "ok" ? "profit" : "error");
+    history.replaceState(null, "", "/" + location.hash);
+  }, [toast]);
+  const tabs = (
+    <div className="seg w-64">
+      <button data-on={view === "positions"} onClick={() => setView("positions")}>Positions</button>
+      <button data-on={view === "review"} onClick={() => setView("review")}>Review</button>
+    </div>
+  );
+  if (view === "review") return <div className="mx-auto max-w-7xl space-y-4 p-4 lg:p-6">{tabs}<ReviewView /></div>;
   if (isLoading || !data) return <div className="grid h-64 place-items-center"><Loader2 className="animate-spin text-faint" /></div>;
   return (
     <div className="mx-auto max-w-7xl space-y-5 p-4 lg:p-6">
+      {tabs}
       <AccountCards a={data.account} />
       <StrategiesBanner />
       <section>
