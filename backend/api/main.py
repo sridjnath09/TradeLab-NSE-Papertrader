@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 
 import engine
 import market
-from api import review, swing_track, upstox_link
+from api import ai_review, review, swing_track, upstox_link
 from api import adjust, analysis, auth, fno_tools, ideas, instruments as ins, live, scanner_api, strategy, trading, trending_oi
 from scanner import data, entries, swing
 
@@ -401,6 +401,16 @@ def upstox_refresh():
 def upstox_forget():
     upstox_link.forget()
     return dict(ok=True)
+
+
+@app.get("/api/ai/review", dependencies=[Depends(require)])
+def ai_review_status():
+    return entries._clean(ai_review.status())
+
+
+@app.post("/api/ai/review", dependencies=[Depends(require)])
+def ai_review_start():
+    return entries._clean(_bad(ai_review.start))
 
 
 @app.get("/api/review/upstox", dependencies=[Depends(require)])

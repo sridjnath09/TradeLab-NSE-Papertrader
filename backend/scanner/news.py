@@ -50,10 +50,19 @@ def _get(url: str, source: str | None, ttl: float = 600) -> list[dict]:
     hit = _cache.get(url)
     if hit and time.time() - hit[0] < ttl:
         return hit[1]
-    try:
-        items = _parse(requests.get(url, headers=HEADERS, timeout=10).content, source)
-    except Exception:
+    items = None
+    for attempt in range(2):
+        try:
+            r = requests.get(url, headers=HEADERS, timeout=10)
+            r.raise_for_status()
+            items = _parse(r.content, source)
+            break
+        except Exception:
+            time.sleep(1.5 * (attempt + 1))
+    if items is None:                                   # failed: keep any older copy, and try again in a minute (not 10)
         items = hit[1] if hit else []
+        _cache[url] = (time.time() - ttl + 60, items)
+        return items
     _cache[url] = (time.time(), items)
     return items
 

@@ -104,6 +104,7 @@ function UpstoxReview() {
         <Tile label="In downtrends" v={`${s.down_weight.toFixed(0)}%`} sub={`${s.below200} below the 200 EMA`} t={s.down_weight > 25 ? -1 : 0} />
       </div>
       <Actions items={data.actions} />
+      <AIReview />
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="card p-4 lg:col-span-1">
           <div className="mb-2 text-sm font-semibold">By sector</div>
@@ -224,4 +225,101 @@ function Bars({ rows }: { rows: { name: string; v: number }[] }) {
   return <div className="space-y-1.5">{rows.slice(0, 10).map((r) => (
     <div key={r.name} className="text-[12px]"><div className="flex justify-between"><span className="truncate pr-2">{r.name}</span><span className="num text-muted">{r.v.toFixed(1)}%</span></div>
       <div className="h-1.5 rounded-full bg-raised"><div className="h-full rounded-full bg-accent" style={{ width: `${(100 * r.v) / max}%` }} /></div></div>))}</div>;
+}
+
+// ---------------- AI review (Groq / Gemini, over facts the app computed) ----------------
+type Src = { id: string; date: string | null; title?: string; text?: string; category?: string; source?: string; url: string | null };
+type AIItem = { facts: { symbol: string; ltp: number; pnl_pct: number | null; weight_pct: number; trend: string | null; rules: { view: string; why: string };
+    stop_candidates: Record<string, number>; target_candidates: Record<string, number>;
+    promoter: { pct?: number; change_1q?: number | null; change_1y?: number | null; widely_held?: string; as_of: string } | null; pledged_pct: number | null;
+    next_board_meeting: { date: string; purpose: string; days: number } | null; nse_ok: boolean; news: Src[]; announcements: Src[] };
+  ai: { action: string; action_text: string; confidence: string; stop: number | null; stop_kind: string | null; target: number | null; target_kind: string | null;
+    why: string[]; risks: string[]; news: string | null; sources: Src[]; flags: string[] } };
+type AIRes = { at: string; provider: string; model: string; snapshot_at: string; summary: string; items: AIItem[]; agree: number; total: number };
+type AIStatus = { busy: boolean; error: string | null; progress: [number, number]; available: boolean; providers: string[]; last: AIRes | null };
+
+const KIND: Record<string, string> = { trail_3atr: "3-ATR trailing stop", ema50: "under the 50 EMA", support: "under support", resistance_1: "next resistance",
+  resistance_2: "2nd resistance", high_1y: "1-year high" };
+const ACT_TONE: Record<string, string> = { EXIT: "bg-down text-white", BOOK_PARTIAL: "bg-warn/20 text-warn", WATCH: "bg-warn/15 text-warn", TRAIL: "bg-up/15 text-up", HOLD: "bg-up/15 text-up" };
+const RULE_TEXT: Record<string, string> = { EXIT: "Exit", TRAIL: "Trail", HOLD: "Hold", WATCH: "Watch" };
+const RANK: Record<string, number> = { EXIT: 0, BOOK_PARTIAL: 1, WATCH: 2, TRAIL: 3, HOLD: 4 };
+
+export function AIReview() {
+  const qc = useQueryClient();
+  const { data } = useQuery({ queryKey: ["ai-review"], queryFn: () => api.get<AIStatus>("/api/ai/review"),
+    refetchInterval: (q) => (q.state.data?.busy ? 2000 : false) });
+  const [err, setErr] = useState<string | null>(null);
+  const run = async () => {
+    setErr(null);
+    try { await api.post("/api/ai/review"); qc.invalidateQueries({ queryKey: ["ai-review"] }); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
+  };
+  if (!data) return null;
+  const r = data.last;
+  const [a, b] = data.progress;
+  const items = r ? [...r.items].sort((x, y) => (RANK[x.ai.action] ?? 9) - (RANK[y.ai.action] ?? 9)) : [];
+  return (
+    <div className="card p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm font-semibold">AI review</span>
+        {r && <span className="text-[11px] text-faint">{r.provider} · {r.model} · {new Date(r.at).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</span>}
+        <button className="btn ml-auto bg-accent px-3 py-1.5 text-xs text-white hover:brightness-110" disabled={!data.available || data.busy} onClick={run}>
+          {data.busy ? <><Loader2 size={14} className="animate-spin" />{b && a < b ? `Gathering facts ${a}/${b}…` : "Asking the AI…"}</> : r ? "Re-run AI review" : "Run AI review"}</button>
+      </div>
+      {!data.available && <p className="mt-2 text-xs text-muted">Add <code>GROQ_API_KEY</code> (several keys may be comma-separated) or <code>GEMINI_API_KEY</code> in the app's environment
+        (Render → Environment) to switch this on.</p>}
+      {(err || data.error) && <p className="mt-2 text-xs text-down">{err || data.error}</p>}
+      {r && <>
+        <p className="mt-2 text-[13px]">{r.summary}</p>
+        <p className="mt-1 text-[11px] text-muted">AI and the plain rules agree on {r.agree} of {r.total} holdings. Where they differ, read both reasons.
+          {r.snapshot_at && ` Based on the portfolio fetched ${new Date(r.snapshot_at).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}.`}</p>
+        <div className="mt-3 grid gap-3 xl:grid-cols-2">{items.map((x) => <AICard key={x.facts.symbol} x={x} />)}</div>
+      </>}
+      <p className="mt-3 text-[10.5px] leading-relaxed text-faint">The AI is an open model on a free tier: it can be wrong and only knows the facts listed with each holding
+        (chart, promoter holding and pledges and results dates from NSE, recent headlines). Stops and targets are levels this app computed; the AI may only choose among them,
+        and anything else is dropped. Running it sends your holdings' symbols, quantities, prices and P&L to {data.providers.includes("groq") ? "Groq" : "Google"}. This is analysis, not financial advice.</p>
+    </div>
+  );
+}
+
+function AICard({ x }: { x: AIItem }) {
+  const f = x.facts, ai = x.ai;
+  const [open, setOpen] = useState(false);
+  const p = f.promoter;
+  return (
+    <div className="rounded-xl border border-line p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-bold">{f.symbol}</span>
+        <span className={clsx("chip", ACT_TONE[ai.action] || "bg-raised")}>{ai.action_text}</span>
+        <span className="text-[11px] text-muted">{ai.confidence} confidence</span>
+        <span className="ml-auto text-[11px] text-muted">Rules: <b className="text-ink">{RULE_TEXT[f.rules.view] || f.rules.view}</b></span>
+      </div>
+      <div className="mt-2 grid grid-cols-2 gap-2 text-[12px]">
+        <div className="rounded-lg bg-raised/60 px-2.5 py-1.5"><div className="text-[10px] font-semibold uppercase text-muted">Stop</div>
+          <div className="num font-bold text-down">{ai.stop != null ? px(ai.stop) : "—"}</div><div className="text-[10.5px] text-faint">{ai.stop_kind ? KIND[ai.stop_kind] : "none chosen"}</div></div>
+        <div className="rounded-lg bg-raised/60 px-2.5 py-1.5"><div className="text-[10px] font-semibold uppercase text-muted">Target</div>
+          <div className="num font-bold text-up">{ai.target != null ? px(ai.target) : "—"}</div><div className="text-[10.5px] text-faint">{ai.target_kind ? KIND[ai.target_kind] : ai.action === "TRAIL" ? "trail instead" : "none chosen"}</div></div>
+      </div>
+      {ai.why.length > 0 && <ul className="mt-2 list-disc space-y-0.5 pl-4 text-[12.5px]">{ai.why.map((w, i) => <li key={i}>{w}</li>)}</ul>}
+      {ai.risks.length > 0 && <div className="mt-1.5 text-[12px] text-warn">Risks: {ai.risks.join(" · ")}</div>}
+      {ai.news && <div className="mt-1.5 text-[12px] text-muted">News: {ai.news}</div>}
+      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-muted">
+        <span>LTP {px(f.ltp)} · {pct(f.pnl_pct)} · {f.weight_pct}% of portfolio · {f.trend ?? "—"}</span>
+        {p && <span>Promoters: {p.widely_held ? "none (widely held)" : `${p.pct}%${p.change_1q != null ? `, ${p.change_1q >= 0 ? "+" : ""}${p.change_1q} pts last qtr` : ""}`}</span>}
+        {f.pledged_pct != null && f.pledged_pct > 0 && <span className="text-down">Pledged {f.pledged_pct}%</span>}
+        {f.next_board_meeting && <span className={f.next_board_meeting.days <= 14 ? "text-warn" : ""}>Board meeting {f.next_board_meeting.date} ({f.next_board_meeting.purpose}, in {f.next_board_meeting.days} d)</span>}
+        {!f.nse_ok && <span className="text-warn">NSE data unavailable</span>}
+      </div>
+      {ai.flags.length > 0 && <div className="mt-1.5 text-[10.5px] text-warn">Checks: {ai.flags.join(" · ")}</div>}
+      <button className="mt-2 text-[11px] font-semibold text-muted hover:text-ink" onClick={() => setOpen(!open)}>{open ? "Hide" : "Show"} the news and filings it saw ({f.news.length + f.announcements.length})</button>
+      {open && <div className="mt-1.5 space-y-1 text-[11.5px]">
+        {[...f.announcements, ...f.news].map((s) => {
+          const used = ai.sources.some((u) => u.id === s.id);
+          return <div key={s.id} className={clsx(used ? "text-ink" : "text-muted")}>{used && <b className="text-accent">cited · </b>}
+            <span className="text-faint">{s.date} · {s.category || s.source} · </span>
+            {s.url ? <a href={s.url} target="_blank" rel="noreferrer" className="hover:underline">{s.title || s.text}</a> : (s.title || s.text)}</div>;
+        })}
+        {!f.news.length && !f.announcements.length && <div className="text-muted">No headlines or filings found.</div>}
+      </div>}
+    </div>
+  );
 }
