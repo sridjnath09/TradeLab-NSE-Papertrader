@@ -19,9 +19,9 @@ from fastapi.staticfiles import StaticFiles
 
 import engine
 import market
-from api import ai_review, review, swing_track, upstox_link
+from api import ai_review, futures_live, review, swing_track, upstox_link
 from api import adjust, analysis, auth, fno_tools, ideas, instruments as ins, live, scanner_api, strategy, trading, trending_oi
-from scanner import data, entries, swing
+from scanner import data, entries, futures, swing
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 os.environ.setdefault("TZ", "Asia/Kolkata")
@@ -431,6 +431,30 @@ def swing_picks(force: bool = False):
                                 for p in res["picks"]]}
     return dict(status="ready" if res else "loading", busy=st["busy"], progress=list(st["progress"]), error=st["error"],
                 result=None if res is None else entries._clean({k: v for k, v in res.items() if k != "track"}))
+
+
+@app.get("/api/futures", dependencies=[Depends(require)])
+def futures_picks(force: bool = False):
+    st = futures.state(force)
+    res = st["result"]
+    out = None
+    if res:
+        out = {k: v for k, v in res.items() if k != "track"}
+        try:
+            out["picks"] = futures_live.picks(res["asof"])
+        except Exception as e:                                         # quotes down: the plan still stands on spot levels
+            logging.getLogger("futures").warning("futures live: %s", e)
+            out["live_error"] = f"{type(e).__name__}"
+        out["candidates"] = len(res["picks"])
+    return dict(status="ready" if res else "loading", busy=st["busy"], progress=list(st["progress"]), error=st["error"],
+                result=None if out is None else entries._clean(out))
+
+
+@app.get("/api/futures/history", dependencies=[Depends(require)])
+def futures_history():
+    res = futures.state()["result"]
+    track = (res or {}).get("track", [])
+    return entries._clean(dict(rows=track, stats=futures_live.track_stats(track), since=track[-1]["signal_date"] if track else None))
 
 
 @app.get("/api/swing/history", dependencies=[Depends(require)])

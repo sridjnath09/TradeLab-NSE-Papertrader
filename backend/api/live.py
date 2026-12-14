@@ -201,3 +201,5 @@ def start():
     entries.start()                                     # Fresh entries: saved results now, kept fresh in market hours
     from scanner import swing
     swing.start()                                       # Swing top 5: after each close (+ track record)
+    from scanner import futures
+    futures.start()                                     # Stock futures picks (after swing; one heavy scan at a time)

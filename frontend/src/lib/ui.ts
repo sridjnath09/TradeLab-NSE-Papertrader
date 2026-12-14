@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { useEffect, useState } from "react";
 import type { Plan } from "./types";
 
-export type PadReq = { symbol: string; side: "BUY" | "SELL"; plan?: Plan | null };
+export type PadReq = { symbol: string; side: "BUY" | "SELL"; plan?: Plan | null; kind?: "EQ" | "FUT" | "OPT"; contract?: string; product?: "MIS" | "NRML" | "CNC" };
 export type Toast = { id: number; text: string; kind: "info" | "profit" | "loss" | "error" };
 
 type UI = {

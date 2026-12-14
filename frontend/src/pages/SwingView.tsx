@@ -178,7 +178,7 @@ function PickCard({ p, rank, ltp, equity, res }: { p: Pick; rank: number; ltp?: 
   );
 }
 
-function Level({ label, v, sub, tone }: { label: string; v: number; sub: string; tone?: "up" | "down" }) {
+export function Level({ label, v, sub, tone }: { label: string; v: number; sub: string; tone?: "up" | "down" }) {
   return <div className="rounded-lg border border-line px-3 py-2"><div className="text-[10.5px] font-semibold uppercase tracking-wide text-muted">{label}</div>
     <div className={clsx("num text-[15px] font-bold", tone === "up" ? "text-up" : tone === "down" ? "text-down" : "")}>{px(v)}</div>
     <div className="text-[10.5px] text-faint">{sub}</div></div>;
@@ -281,7 +281,7 @@ function Track() {
   );
 }
 
-function StatusChip({ r }: { r: Row }) {
+export function StatusChip({ r }: { r: { status: string; status_text: string; r: number | null; half: boolean } }) {
   const good = ["T2"].includes(r.status) || (r.r ?? 0) > 0 && !["WAITING", "OPEN"].includes(r.status);
   const bad = r.status === "STOP" || ((r.r ?? 0) < 0 && !["WAITING", "OPEN"].includes(r.status));
   return <span className={clsx("chip whitespace-nowrap", r.status === "OPEN" ? "bg-accent/15 text-accent" : r.status === "WAITING" ? "bg-raised text-ink"
@@ -289,13 +289,13 @@ function StatusChip({ r }: { r: Row }) {
     {r.status === "OPEN" && r.half ? "In trade · T1 booked" : r.status_text}</span>;
 }
 
-function Kpi({ label, v, sub, tone }: { label: string; v: string; sub: string; tone?: number | null }) {
+export function Kpi({ label, v, sub, tone }: { label: string; v: string; sub: string; tone?: number | null }) {
   return <div className="card px-3 py-2.5"><div className="text-[10.5px] font-semibold uppercase tracking-wide text-muted">{label}</div>
     <div className={clsx("num text-lg font-bold", tone == null ? "" : tone > 0 ? "text-up" : tone < 0 ? "text-down" : "")}>{v}</div>
     <div className="text-[10.5px] text-faint">{sub}</div></div>;
 }
 
-function Curve({ pts }: { pts: { date: string; r: number; cum: number; symbol: string }[] }) {
+export function Curve({ pts }: { pts: { date: string; r: number; cum: number; symbol: string }[] }) {
   const [hover, setHover] = useState<number | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const [W, setW] = useState(800);

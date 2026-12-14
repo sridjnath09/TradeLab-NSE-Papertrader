@@ -5,7 +5,7 @@ import clsx from "clsx";
 import { api } from "../lib/api";
 import { useLive, useQuote } from "../lib/live";
 import { useIsMobile, useUI } from "../lib/ui";
-import type { Chain, Order, PadData } from "../lib/types";
+import type { Chain, Order, PadData, Plan } from "../lib/types";
 import { Price } from "./Price";
 import { inr, pct, px, tone } from "../lib/format";
 import { usePortfolio } from "../lib/portfolio";
@@ -29,18 +29,20 @@ export function OrderPad() {
       <div onClick={(e) => e.stopPropagation()}
         className={clsx("flex flex-col bg-surface shadow-pop",
           mobile ? "absolute inset-x-0 bottom-0 max-h-[92vh] rounded-t-2xl animate-rise pb-safe" : "h-full w-[440px] border-l border-line animate-slideIn")}>
-        <PadBody key={`${pad.symbol}-${pad.side}`} symbol={pad.symbol} initialSide={pad.side} onClose={closePad} />
+        <PadBody key={`${pad.symbol}-${pad.side}-${pad.contract ?? ""}`} symbol={pad.symbol} initialSide={pad.side} initialKind={pad.kind} contract={pad.contract} plan={pad.plan} product={pad.product} onClose={closePad} />
       </div>
     </div>
   );
 }
 
-function PadBody({ symbol, initialSide, onClose }: { symbol: string; initialSide: "BUY" | "SELL"; onClose: () => void }) {
+function PadBody({ symbol, initialSide, initialKind, contract, plan, product, onClose }: { symbol: string; initialSide: "BUY" | "SELL"; initialKind?: Kind;
+  contract?: string; plan?: Plan | null; product?: string; onClose: () => void }) {
   const qc = useQueryClient();
   const toast = useUI((s) => s.toast);
-  const { data: pad, error } = useQuery({ queryKey: ["pad", symbol], queryFn: () => api.get<PadData>(`/api/orderpad?symbol=${encodeURIComponent(symbol)}`) });
+  const { data: padData, error } = useQuery({ queryKey: ["pad", symbol], queryFn: () => api.get<PadData>(`/api/orderpad?symbol=${encodeURIComponent(symbol)}`) });
+  const pad = padData && plan ? { ...padData, plan } : padData;           // a pick's own plan beats the scanner's daily one
   const [side, setSide] = useState(initialSide);
-  const [kind, setKind] = useState<Kind | null>(null);
+  const [kind, setKind] = useState<Kind | null>(initialKind ?? null);
   useLive([pad?.key]);
   const q = useQuote(pad?.key) ?? pad?.quote;
   const buy = side === "BUY";
@@ -96,12 +98,12 @@ function PadBody({ symbol, initialSide, onClose }: { symbol: string; initialSide
               {!pad.can_trade && <Notice>{pad.closed_msg}</Notice>}
               {pad.plan && (
                 <div className={clsx("mb-4 rounded-lg px-3 py-2 text-xs", planOk ? "bg-accent/10 text-accent" : "bg-raised text-muted")}>
-                  {planOk ? "Stop-loss and target pre-filled from the scanner's daily plan."
+                  {planOk ? `Stop-loss and target pre-filled from ${plan ? "this pick's" : "the scanner's daily"} plan.`
                     : "The scanner's daily plan points the other way, so stop/target use defaults."}
                 </div>
               )}
               {k === "EQ" && <EquityForm pad={pad} side={side} planOk={planOk} submit={place.mutate} busy={place.isPending} ltp={q?.ltp} />}
-              {k === "FUT" && <FuturesForm pad={pad} side={side} planOk={planOk} submit={place.mutate} busy={place.isPending} />}
+              {k === "FUT" && <FuturesForm pad={pad} side={side} planOk={planOk} submit={place.mutate} busy={place.isPending} contract={contract} product={product} />}
               {k === "OPT" && <OptionsForm pad={pad} side={side} submit={place.mutate} busy={place.isPending} />}
             </>}
       </div>
@@ -147,15 +149,15 @@ function EquityForm({ pad, side, planOk, submit, busy, ltp }: FormProps & { plan
   );
 }
 
-function FuturesForm({ pad, side, planOk, submit, busy }: FormProps & { planOk: boolean }) {
-  const [ci, setCi] = useState(0);
+function FuturesForm({ pad, side, planOk, submit, busy, contract, product: product0 }: FormProps & { planOk: boolean; contract?: string; product?: string }) {
+  const [ci, setCi] = useState(() => Math.max(0, pad.futures.findIndex((c) => c.key === contract)));
   const con = pad.futures[ci];
   useLive([con?.key]);
   const fq = useQuote(con?.key);
   const ltp = fq?.ltp || 0;
   const d = side === "BUY" ? 1 : -1;
   const [lots, setLots] = useState(1);
-  const [product, setProduct] = useState("MIS");
+  const [product, setProduct] = useState(product0 ?? "MIS");
   const [otype, setOtype] = useState("MARKET");
   const [limit, setLimit] = useState(0);
   const [slPts, setSlPts] = useState<number | null>(null);

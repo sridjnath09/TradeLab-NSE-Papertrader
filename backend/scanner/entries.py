@@ -273,7 +273,8 @@ def _run(g: str):
     def progress(done, total):
         s["done"], s["total"] = done, total
     try:
-        rows, n = SCANS[g](progress)
+        with data.HEAVY:                                         # one big scan at a time (memory)
+            rows, n = SCANS[g](progress)
         s.update(rows=rows, universe=n, asof=time.time())
         _save()
     except Exception as e:

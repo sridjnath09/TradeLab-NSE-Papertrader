@@ -131,6 +131,7 @@ def _log_429(fn, e, wait):
 # has a gap (e.g. app closed for several days) gets an individual top-up of its last few weeks.
 STORE = CACHE / "daily_store.pkl"
 _daily_mem: dict = {}
+HEAVY = threading.Lock()     # held by the whole-universe scans (entries, swing, futures) so their memory peaks never add up
 _daily_lock = threading.Lock()
 
 

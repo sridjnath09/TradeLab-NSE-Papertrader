@@ -191,15 +191,16 @@ def simulate(o, h, l, c, entry: float, stop: float, t1: float, t2: float) -> dic
     return out
 
 
-def _simulate(o, h, l, c, entry: float, stop: float, t1: float, t2: float) -> dict:
+def _simulate(o, h, l, c, entry: float, stop: float, t1: float, t2: float, valid: int = VALID, max_hold: int = MAX_HOLD) -> dict:
+    """Long-side mechanics; a short is simulated on negated prices (see scanner.futures)."""
     R = entry - stop
     n = len(o)
-    f = next((i for i in range(min(VALID, n)) if h[i] >= entry), None)
+    f = next((i for i in range(min(valid, n)) if h[i] >= entry), None)
     if f is None:
-        return dict(status="WAITING" if n < VALID else "EXPIRED", fill_i=None, exit_i=None, fill=None, exit=None, r=None, half=False)
+        return dict(status="WAITING" if n < valid else "EXPIRED", fill_i=None, exit_i=None, fill=None, exit=None, r=None, half=False)
     fill = max(float(o[f]), entry)                            # a gap above the trigger fills at the open
     cur, half, booked = stop, False, 0.0
-    last = min(n, f + MAX_HOLD) - 1
+    last = min(n, f + max_hold) - 1
     for j in range(f, last + 1):
         if l[j] <= cur:                                       # the stop first when a bar touches both
             px = min(float(o[j]), cur) if j > f else cur      # a gap through the stop exits at the open
@@ -211,7 +212,7 @@ def _simulate(o, h, l, c, entry: float, stop: float, t1: float, t2: float) -> di
         if half and h[j] >= t2:
             px = max(float(o[j]), t2) if j > f and o[j] > t2 else t2
             return dict(status="T2", fill_i=f, exit_i=j, fill=fill, exit=px, r=booked + 0.5 * (px - fill) / R, half=True)
-    if last - f + 1 >= MAX_HOLD:                              # held the full 15 sessions: out at that close
+    if last - f + 1 >= max_hold:                              # held the full max_hold sessions: out at that close
         px = float(c[last])
         return dict(status="T1_TIME" if half else "TIME", fill_i=f, exit_i=last, fill=fill, exit=px,
                     r=booked + (0.5 if half else 1.0) * (px - fill) / R, half=half)
@@ -396,7 +397,8 @@ def _due(now: dt.datetime) -> bool:
 def _run():
     _state.update(busy=True, force=False, error=None)
     try:
-        res = run(lambda a, b, msg="": _state.update(progress=(a, b, msg)))
+        with data.HEAVY:                                     # one big scan at a time (memory)
+            res = run(lambda a, b, msg="": _state.update(progress=(a, b, msg)))
         _state["result"] = res
         CACHE.mkdir(exist_ok=True)
         tmp = RESULT.with_suffix(".tmp")
