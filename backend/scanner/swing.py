@@ -257,14 +257,14 @@ def run(progress=None) -> dict:
     nifty = _with_today_if_closed(hist.get(NIFTY, pd.DataFrame()), q.get(NIFTY), now)
     if nifty.empty:
         raise RuntimeError("No Nifty history")
-    rows, frames = [], {}
+    rows, frames, lasts = [], {}, {}            # frames: key -> date index only; lasts: key -> last bar's features
     for i, u in enumerate(uni.itertuples()):
         df = hist.get(u.key)
         if df is None or len(df) < WARMUP + 20:
             continue
         df = _with_today_if_closed(df, q.get(u.key), now)
         d = features(df, nifty)
-        frames[u.key] = d
+        frames[u.key], lasts[u.key] = d.index, d.iloc[-1]   # not the whole frame: 3 years x 515 stocks is ~150 MB
         o, h, l, c = (d[x].to_numpy() for x in ("open", "high", "low", "close"))
         for j in np.flatnonzero(d.ok.to_numpy()):
             r = d.iloc[j]
@@ -300,8 +300,7 @@ def run(progress=None) -> dict:
     today = setups[setups.date == last_day].sort_values("score", ascending=False) if len(setups) else setups
     picks = []
     for _, s in today.iterrows():
-        d = frames[s.key]
-        r = d.iloc[int(s.i)]
+        r = lasts[s.key]                                   # a setup dated last_day is the stock's last bar
         b = bands[int(s.band)] if bands else {}
         own = _stats(hist_setups[hist_setups.key == s.key]) if len(hist_setups) else dict(n=0)
         picks.append(dict(symbol=s.symbol, name=s.name, sector=s.sector, key=s.key, score=s.score, band=int(s.band),
@@ -309,7 +308,7 @@ def run(progress=None) -> dict:
                           t2=s.t2, risk_pct=s.risk_pct, atr=float(r.atr), rsi=float(r.rsi), new_high=bool(r.new_high),
                           room=None if r.new_high else float(r.room), vol_x=float(r.volume / r.vol20) if r.vol20 else None,
                           rs=float(r.r63 - r.n63), mkt=bool(r.mkt),
-                          parts={k[2:]: float(r[k]) for k in d.columns if k.startswith("s_")},
+                          parts={k[2:]: float(r[k]) for k in r.index if k.startswith("s_")},
                           pop=b.get("pop"), pop_lo=b.get("pop_lo"), pop_hi=b.get("pop_hi"), pop_n=b.get("n", 0),
                           avg_r=b.get("avg_r"), hold_med=b.get("hold_med"), hold_p25=b.get("hold_p25"), hold_p75=b.get("hold_p75"),
                           hold_win_med=b.get("hold_win_med"), hit_t1=b.get("hit_t1"),
@@ -317,10 +316,9 @@ def run(progress=None) -> dict:
     # almost there: stocks missing exactly one rule on the last session (a watchlist, not picks)
     near = []
     labels = dict(RULES)
-    for k, d in frames.items():
-        if d.index[-1] != last_day:
+    for k, r in lasts.items():
+        if r.name != last_day:
             continue
-        r = d.iloc[-1]
         miss = [g for g, _ in RULES if not r["g_" + g]]
         if len(miss) == 1 and miss[0] != "liquid":
             u = uni[uni.key == k].iloc[0]
@@ -333,7 +331,7 @@ def run(progress=None) -> dict:
     return dict(asof=time.time(), signal_date=last_day.date().isoformat(), complete=bool(now.time() >= dt.time(15, 35) or last_day.date() < now.date()),
                 picks=picks, near=near, candidates=len(picks), universe=len(frames), edges=edges, bands=bands, overall=overall, market_split=mk,
                 market=dict(up=bool(mo.iloc[-1] > _ema(mo, 50).iloc[-1]), nifty=float(mo.iloc[-1]), ema50=float(_ema(mo, 50).iloc[-1])),
-                history_from=str(min(df.index[WARMUP].date() for df in frames.values() if len(df) > WARMUP)), setups=len(hist_setups),
+                history_from=str(min(ix[WARMUP].date() for ix in frames.values() if len(ix) > WARMUP)), setups=len(hist_setups),
                 track=track, rules=[dict(key=k, label=v) for k, v in RULES], plan=dict(valid=VALID, max_hold=MAX_HOLD, t1_r=T1_R, t2_r=T2_R))
 
 
@@ -357,7 +355,7 @@ def _top_track(setups: pd.DataFrame, frames: dict, sessions: list) -> list[dict]
             if s.key in busy and day <= busy[s.key]:
                 continue
             rank += 1
-            idx = frames[s.key].index
+            idx = frames[s.key]
             end = s.exit_date if pd.notna(s.exit_date) else (idx[min(len(idx) - 1, int(s.i) + VALID)] if pd.isna(s.fill_date) else idx[-1])
             busy[s.key] = end
             out.append(dict(signal_date=day.date().isoformat(), rank=rank, symbol=s.symbol, name=s.name, key=s.key, score=s.score,

@@ -6,6 +6,7 @@ import datetime as dt
 import gzip
 import json
 import pathlib
+import sys
 import threading
 
 import pandas as pd
@@ -48,8 +49,48 @@ def master() -> list[dict]:
             for old in CACHE.glob("instruments_*.json.gz"):
                 old.unlink(missing_ok=True)
             f.write_bytes(requests.get(MASTER_URL, timeout=60).content)
-        _mem.update(day=today, rows=json.loads(gzip.decompress(f.read_bytes())))
+        _mem.update(day=today, rows=[_slim(x) for x in _stream(f) if x.get("segment") in SEGMENTS])
         return _mem["rows"]
+
+
+# The full master is ~140k instruments; json.loads of it held ~375 MB (more than Render's 512 MB box can spare next to
+# the scanners). Parsing one object at a time and keeping only the segments and fields the app reads costs ~50 MB.
+SEGMENTS = {"NSE_EQ", "NSE_INDEX", "BSE_INDEX", "NSE_FO", "BSE_FO", "MCX_FO"}
+FIELDS = ("segment", "name", "short_name", "instrument_type", "instrument_key", "trading_symbol", "lot_size",
+          "qty_multiplier", "strike_price", "underlying_symbol", "underlying_type", "underlying_key", "expiry")
+_INTERN = ("segment", "instrument_type", "underlying_symbol", "underlying_type", "underlying_key", "name")
+
+
+def _slim(x: dict) -> dict:
+    out = {k: x[k] for k in FIELDS if k in x}
+    for k in _INTERN:
+        if isinstance(out.get(k), str):
+            out[k] = sys.intern(out[k])
+    return out
+
+
+def _stream(path: pathlib.Path):
+    """Yield the objects of the gzipped JSON array one at a time (never the whole list in memory)."""
+    dec = json.JSONDecoder()
+    buf, pos = "", 0
+    with gzip.open(path, "rt", encoding="utf-8") as f:
+        while True:
+            chunk = f.read(1 << 20)
+            buf, pos = buf[pos:] + chunk, 0
+            while True:
+                while pos < len(buf) and buf[pos] in " \n\r\t,[]":
+                    pos += 1
+                if pos >= len(buf):
+                    break
+                try:
+                    x, pos = dec.raw_decode(buf, pos)
+                except ValueError:
+                    if not chunk:
+                        raise
+                    break                                      # object cut at the chunk edge: read more
+                yield x
+            if not chunk:
+                return
 
 
 def _expiry(x) -> dt.date:
