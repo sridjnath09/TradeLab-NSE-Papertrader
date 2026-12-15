@@ -183,6 +183,7 @@ def _scan_intraday(progress) -> tuple[list[dict], int]:
         except Exception as e:
             log.debug("ideas %s: %s", u.symbol, e)
     _state["intraday"]["ideas"] = ideas                     # intraday top ideas, from the same candles
+    data.pack_intraday(keys)                                # past days' candles to the cloud once a day (fast restarts)
     return rows, len(uni)
 
 
@@ -300,7 +301,8 @@ def _run(g: str):
 def _loop():
     while True:
         now = dt.datetime.now()
-        for g in ("swing", "intraday"):                          # swing first: ~10 s, intraday ~1 min cold
+        order = ("intraday", "swing") if market.market_open("NSE", now) else ("swing", "intraday")   # in session the
+        for g in order:                                          # intraday picks go first; swing's daily bars change slowly
             s = _state[g]
             if time.time() - s["want"] > IDLE and not _auto(now):
                 continue

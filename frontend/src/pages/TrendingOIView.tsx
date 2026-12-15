@@ -38,7 +38,7 @@ export function TrendingOIView() {
   Object.assign(kept, { mode, day, interval, width });               // remembered when you come back to the tab
   const { data, isLoading, isFetching, error } = useQuery({
     queryKey: ["trending-oi", symbol, exp, mode === "hist" ? day : null, interval, width], enabled: !!symbol, placeholderData: keepPreviousData, retry: false,
-    refetchInterval: mode === "live" ? 60_000 : false, staleTime: 30_000, gcTime: 30 * 60_000,
+    refetchInterval: mode === "live" ? (interval <= 5 ? 15_000 : 30_000) : false, staleTime: 10_000, gcTime: 30 * 60_000,   // server refreshes as each minute closes
     queryFn: () => api.get<TO>(`/api/trending-oi?symbol=${encodeURIComponent(symbol!)}&interval=${interval}&width=${width}${exp ? `&expiry=${exp}` : ""}${mode === "hist" && day ? `&day=${day}` : ""}`),
   });
   const same = data?.symbol === symbol;

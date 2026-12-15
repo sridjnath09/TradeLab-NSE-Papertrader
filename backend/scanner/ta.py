@@ -14,46 +14,69 @@ def _ema(s, n):
     return s.ewm(span=n, adjust=False).mean()
 
 
+def _ewm(x: np.ndarray, alpha: float) -> np.ndarray:
+    return pd.Series(x).ewm(alpha=alpha, adjust=False).mean().to_numpy()
+
+
 def indicators(df: pd.DataFrame) -> pd.DataFrame:
-    d = df[["open", "high", "low", "close", "volume"]].astype(float).copy()
-    c, h, l = d.close, d.high, d.low
-    for n in (9, 20, 50, 200):
-        d[f"ema{n}"] = _ema(c, n) if len(d) >= n else np.nan
-    dd = c.diff()
-    up = dd.clip(lower=0).ewm(alpha=1 / 14, adjust=False).mean()
-    dn = (-dd.clip(upper=0)).ewm(alpha=1 / 14, adjust=False).mean()
-    d["rsi"] = 100 - 100 / (1 + up / dn.replace(0, np.nan))
-    d["rsi"] = d.rsi.fillna(100)
-    d["macd"] = _ema(c, 12) - _ema(c, 26)
-    d["macds"] = _ema(d.macd, 9)
-    d["macdh"] = d.macd - d.macds
-    tr = pd.concat([h - l, (h - c.shift()).abs(), (l - c.shift()).abs()], axis=1).max(axis=1)
-    d["atr"] = tr.ewm(alpha=1 / 14, adjust=False).mean()
-    upm, dnm = h.diff(), -l.diff()
-    pdm = pd.Series(np.where((upm > dnm) & (upm > 0), upm, 0.0), index=d.index)
-    ndm = pd.Series(np.where((dnm > upm) & (dnm > 0), dnm, 0.0), index=d.index)
-    d["pdi"] = 100 * pdm.ewm(alpha=1 / 14, adjust=False).mean() / d.atr
-    d["ndi"] = 100 * ndm.ewm(alpha=1 / 14, adjust=False).mean() / d.atr
-    d["adx"] = (100 * (d.pdi - d.ndi).abs() / (d.pdi + d.ndi).replace(0, np.nan)).ewm(alpha=1 / 14, adjust=False).mean()
+    """Columns are computed on numpy arrays and the frame is built once: adding ~25 columns one by one cost most of
+    the scans' CPU (pandas overhead per column), which matters on a small cloud box. Same formulas, same output."""
+    base = df[["open", "high", "low", "close", "volume"]].astype(float)
+    idx, n = base.index, len(base)
+    o, h, l, c, v = (base[k].to_numpy() for k in ("open", "high", "low", "close", "volume"))
+    cols = dict(open=o, high=h, low=l, close=c, volume=v)
+    nan = np.full(n, np.nan)
+    for k in (9, 20, 50, 200):
+        cols[f"ema{k}"] = _ewm(c, 2 / (k + 1)) if n >= k else nan
+    c_prev = np.concatenate([[np.nan], c[:-1]])
+    dd = c - c_prev
+    up = _ewm(np.where(np.isnan(dd), np.nan, np.clip(dd, 0, None)), 1 / 14)
+    dn = _ewm(np.where(np.isnan(dd), np.nan, -np.clip(dd, None, 0)), 1 / 14)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        rsi = 100 - 100 / (1 + up / np.where(dn == 0, np.nan, dn))
+    cols["rsi"] = np.where(np.isnan(rsi), 100.0, rsi)
+    macd = _ewm(c, 2 / 13) - _ewm(c, 2 / 27)
+    macds = _ewm(macd, 2 / 10)
+    cols["macd"], cols["macds"], cols["macdh"] = macd, macds, macd - macds
+    tr = np.nanmax(np.vstack([h - l, np.abs(h - c_prev), np.abs(l - c_prev)]), axis=0)
+    atr = _ewm(tr, 1 / 14)
+    cols["atr"] = atr
+    h_prev = np.concatenate([[np.nan], h[:-1]])
+    l_prev = np.concatenate([[np.nan], l[:-1]])
+    upm, dnm = h - h_prev, -(l - l_prev)
+    with np.errstate(invalid="ignore"):
+        pdm = np.where((upm > dnm) & (upm > 0), upm, 0.0)
+        ndm = np.where((dnm > upm) & (dnm > 0), dnm, 0.0)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        pdi = 100 * _ewm(pdm, 1 / 14) / atr
+        ndi = 100 * _ewm(ndm, 1 / 14) / atr
+        ssum = pdi + ndi
+        cols["adx"] = _ewm(100 * np.abs(pdi - ndi) / np.where(ssum == 0, np.nan, ssum), 1 / 14)
+    cols["pdi"], cols["ndi"] = pdi, ndi
     # Supertrend (10, 3)
-    atr10 = tr.ewm(alpha=1 / 10, adjust=False).mean().values
-    hl2, cv = ((h + l) / 2).values, c.values
+    atr10 = _ewm(tr, 1 / 10)
+    hl2 = (h + l) / 2
     ub, lb = hl2 + 3 * atr10, hl2 - 3 * atr10
-    fub, flb, tr_dir = ub.copy(), lb.copy(), np.ones(len(d), dtype=int)
-    for i in range(1, len(d)):
-        fub[i] = ub[i] if (ub[i] < fub[i - 1] or cv[i - 1] > fub[i - 1]) else fub[i - 1]
-        flb[i] = lb[i] if (lb[i] > flb[i - 1] or cv[i - 1] < flb[i - 1]) else flb[i - 1]
-        tr_dir[i] = 1 if cv[i] > fub[i - 1] else (-1 if cv[i] < flb[i - 1] else tr_dir[i - 1])
-    d["st_dir"] = tr_dir
-    d["st"] = np.where(tr_dir == 1, flb, fub)
-    mid, sd = c.rolling(20).mean(), c.rolling(20).std()
-    d["bb_up"], d["bb_mid"], d["bb_lo"] = mid + 2 * sd, mid, mid - 2 * sd
-    d["bbw"] = (4 * sd / mid)
-    d["bbw_pct"] = d.bbw.rolling(120, min_periods=40).rank(pct=True)
-    d["vol20"] = d.volume.rolling(20).mean()
-    d["hh20"], d["ll20"] = h.rolling(20).max().shift(), l.rolling(20).min().shift()
-    d["hh252"], d["ll252"] = h.rolling(252, min_periods=60).max().shift(), l.rolling(252, min_periods=60).min().shift()
-    return d
+    fub, flb, tr_dir = ub.copy(), lb.copy(), np.ones(n, dtype=int)
+    for i in range(1, n):
+        fub[i] = ub[i] if (ub[i] < fub[i - 1] or c[i - 1] > fub[i - 1]) else fub[i - 1]
+        flb[i] = lb[i] if (lb[i] > flb[i - 1] or c[i - 1] < flb[i - 1]) else flb[i - 1]
+        tr_dir[i] = 1 if c[i] > fub[i - 1] else (-1 if c[i] < flb[i - 1] else tr_dir[i - 1])
+    cols["st_dir"] = tr_dir
+    cols["st"] = np.where(tr_dir == 1, flb, fub)
+    cs, hs, ls, vs = pd.Series(c), pd.Series(h), pd.Series(l), pd.Series(v)
+    mid, sd = cs.rolling(20).mean().to_numpy(), cs.rolling(20).std().to_numpy()
+    cols["bb_up"], cols["bb_mid"], cols["bb_lo"] = mid + 2 * sd, mid, mid - 2 * sd
+    bbw = 4 * sd / mid
+    cols["bbw"] = bbw
+    cols["bbw_pct"] = pd.Series(bbw).rolling(120, min_periods=40).rank(pct=True).to_numpy()
+    cols["vol20"] = vs.rolling(20).mean().to_numpy()
+    cols["hh20"], cols["ll20"] = hs.rolling(20).max().shift().to_numpy(), ls.rolling(20).min().shift().to_numpy()
+    cols["hh252"] = hs.rolling(252, min_periods=60).max().shift().to_numpy()
+    cols["ll252"] = ls.rolling(252, min_periods=60).min().shift().to_numpy()
+    order = ["open", "high", "low", "close", "volume", "ema9", "ema20", "ema50", "ema200", "rsi", "macd", "macds", "macdh", "atr",
+             "pdi", "ndi", "adx", "st_dir", "st", "bb_up", "bb_mid", "bb_lo", "bbw", "bbw_pct", "vol20", "hh20", "ll20", "hh252", "ll252"]
+    return pd.DataFrame({k: cols[k] for k in order}, index=idx)
 
 
 # ---------------- support / resistance ----------------

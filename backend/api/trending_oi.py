@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
+import time
 
 import numpy as np
 import pandas as pd
@@ -63,6 +64,9 @@ def trending(symbol: str, expiry: str | None = None, day: str | None = None, int
     if interval not in INTERVALS:
         raise ValueError(f"Interval must be one of {INTERVALS}")
     width = max(2, min(int(width), 15))
+    if day is None:
+        _viewed[(symbol, expiry, width)] = time.time()   # keep this one refreshed as each minute candle closes
+        _ensure_live()
     x = _inputs(symbol, expiry, day, width)       # the slow part (chain + minute candles), shared by every interval
     r, exps, exp, sessions, d, notice, prev, t0, t1, u, ref, sel, keys, squeeze_pts, frames = (x[k] for k in (
         "r", "exps", "exp", "sessions", "d", "notice", "prev", "t0", "t1", "u", "ref", "sel", "keys", "squeeze_pts", "frames"))
@@ -71,9 +75,10 @@ def trending(symbol: str, expiry: str | None = None, day: str | None = None, int
 
 
 @swr_cache(45, 1800)
-def _inputs(symbol: str, expiry: str | None, day: str | None, width: int) -> dict:
+def _inputs(symbol: str, expiry: str | None, day: str | None, width: int, candle_ttl: float = 60) -> dict:
     """Everything that needs Upstox: kept 45 s, then served while a background refresh runs (up to 30 min old), so
-    switching interval or coming back to the tab doesn't wait on ~30 candle downloads."""
+    switching interval or coming back to the tab doesn't wait on ~30 candle downloads. While a live view is open,
+    `_live_loop` refreshes it right after every minute candle closes (candle_ttl=0: no stale candle cache)."""
     fetched = dt.datetime.now()
     r = ins.row(symbol)
     if not r:
@@ -91,7 +96,7 @@ def _inputs(symbol: str, expiry: str | None, day: str | None, width: int) -> dic
         raise ValueError("Empty option chain")
 
     under_key = market.chain_underlying(key, exp)[0] if mcx else r["key"]
-    under = data.intraday(under_key, 1, 7, ttl=60)
+    under = data.intraday(under_key, 1, 7, ttl=candle_ttl)
     if under.empty:
         raise ValueError("No intraday prices yet")
     sessions = sorted({d for d in under.index.date})[-6:]
@@ -119,7 +124,7 @@ def _inputs(symbol: str, expiry: str | None, day: str | None, width: int) -> dic
     ivs = [float((atm_row.get(s) or {}).get("iv") or 0) for s in ("CE", "PE")]
     iv = (sum(ivs) / len([v for v in ivs if v]) if any(ivs) else 0) / 100
     squeeze_pts = SQUEEZE * ref * (iv / np.sqrt(252) if iv else 0.008)
-    frames = data.intraday_many([k for k in keys.values() if k], 1, 7, ttl=60)
+    frames = data.intraday_many([k for k in keys.values() if k], 1, 7, ttl=candle_ttl)
     return dict(r=r, exps=exps, exp=exp, sessions=sessions, d=d, notice=notice, prev=prev, t0=t0, t1=t1, u=u, ref=ref, sel=sel,
                 keys=keys, squeeze_pts=squeeze_pts, frames=frames, fetched=fetched)
 
@@ -301,6 +306,71 @@ def _summary(rows: list[dict]) -> dict:
     return dict(bias=bias, sentiment=last["sentiment"], turn=turn, breakout=bo and dict(time=bo["time"], **bo["breakout"]), breakouts=day_bos, flow=last["flow"], strength=last["strength"], diff=lean, trend=trend, building=building, fading=fading, text=text,
                 flips=flips, pcr=last["pcr"], price_agrees=agree,
                 bullish_rows=sum(r["diff"] > 0 for r in rows), bearish_rows=sum(r["diff"] < 0 for r in rows))
+
+
+# ---------------- live refresh: fresh data as each minute candle closes ----------------
+VIEW_TTL = 120                    # a live view counts as open while polled in the last 2 minutes
+PUBLISH_LAG = 8                   # seconds after the minute until Upstox has the closed 1-minute candle
+_viewed: dict = {}                # (symbol, expiry, width) -> last time a live view asked for it
+_live_thread = None
+
+
+def _is_open(symbol: str) -> bool:
+    r = ins.row(symbol)
+    return bool(r) and market.market_open("MCX" if r["segment"] == "Commodity" else "NSE")
+
+
+def _latest_minute(x: dict) -> dt.datetime | None:
+    u = x.get("u")
+    return u.index[-1].to_pydatetime() if u is not None and len(u) else None
+
+
+def refresh_live(now: dt.datetime | None = None) -> list[tuple]:
+    """Refresh each open live view once just after every minute closes (fetched before minute + PUBLISH_LAG), and
+    once more 20 s later if that minute's candle wasn't published yet. Returns the keys refreshed."""
+    now = now or dt.datetime.now()
+    boundary = now.replace(second=0, microsecond=0)
+    if (now - boundary).total_seconds() < PUBLISH_LAG:
+        return []
+    closed = boundary - dt.timedelta(minutes=1)                       # start of the last completed minute
+    done = []
+    for k, seen in list(_viewed.items()):
+        if time.time() - seen > VIEW_TTL:
+            _viewed.pop(k, None)
+            continue
+        symbol, expiry, width = k
+        if not _is_open(symbol):
+            continue
+        try:
+            cur = _inputs(symbol, expiry, None, width)
+            fetched = cur["fetched"]
+            fresh = fetched >= boundary + dt.timedelta(seconds=PUBLISH_LAG)
+            late = fresh and (_latest_minute(cur) or closed) < closed and (now - fetched).total_seconds() >= 20 \
+                and fetched < boundary + dt.timedelta(seconds=PUBLISH_LAG + 20)
+            if fresh and not late:
+                continue
+            _inputs.refresh_now(symbol, expiry, None, width, _extra=dict(candle_ttl=0))
+            trending.cache_clear()
+            done.append(k)
+        except Exception as e:
+            log.debug("live refresh %s: %s", k, e)
+    return done
+
+
+def _live_loop():
+    while True:
+        now = dt.datetime.now()
+        if _viewed:
+            refresh_live(now)
+        time.sleep(max(1.0, 5 - (time.time() % 5)))
+
+
+def _ensure_live():
+    global _live_thread
+    import threading
+    if _live_thread is None or not _live_thread.is_alive():
+        _live_thread = threading.Thread(target=_live_loop, name="trending-live", daemon=True)
+        _live_thread.start()
 
 
 # ---------------- live breakout alerts ----------------

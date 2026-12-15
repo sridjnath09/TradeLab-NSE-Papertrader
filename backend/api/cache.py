@@ -70,6 +70,16 @@ def swr_cache(fresh: float, stale: float, maxsize: int = 128):
                         store.pop(old, None)
             return v
 
+        def refresh_now(*a, _extra: dict | None = None, **kw):
+            """Recompute now and store it under the normal key (for callers that know new data exists, e.g. a minute
+            candle just closed). `_extra` kwargs reach the function but not the cache key."""
+            k = (a, tuple(sorted(kw.items())))
+            v = fn(*a, **kw, **(_extra or {}))
+            with lock:
+                store[k] = (time.time(), v)
+            return v
+
         wrap.cache_clear = store.clear
+        wrap.refresh_now = refresh_now
         return wrap
     return deco

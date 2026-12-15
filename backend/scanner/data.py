@@ -10,6 +10,7 @@ from __future__ import annotations
 import collections
 import concurrent.futures as cf
 import datetime as dt
+import logging
 import pickle
 import threading
 import time
@@ -58,6 +59,7 @@ class Limiter:
             time.sleep(min(sleep, 5))
 
 
+log = logging.getLogger("data")
 LIMIT = Limiter()
 throttled_until = 0.0          # set when Upstox says "too many requests"; the UI shows it
 _client = None
@@ -348,6 +350,51 @@ def _past_intraday(key: str, minutes: int, days: int) -> pd.DataFrame:
             tmp.replace(f)
     _past_mem[ck] = (time.time(), df, complete)
     return df
+
+
+PACK = CACHE / "intra_past.pkl"     # {"day", "files": {name: bytes}}: the day's past-candle cache in one file (cachesync)
+_packed: dict = {}
+
+
+def pack_intraday(keys: list[str], minutes: int = 5, days: int = 30):
+    """Bundle today's cached past-day candles for `keys` into one file for cachesync, once a day (and again only if
+    noticeably more names were cached). A restart the same day then restores it instead of ~220 history downloads."""
+    today = dt.date.today().isoformat()
+    folder = CACHE / f"intra_{today}"
+    names = [f"{k.replace('|', '_').replace(' ', '_')}_{minutes}_{days}.pkl" for k in keys]
+    have = [n for n in names if (folder / n).exists()]
+    if not have or (_packed.get("day") == today and len(have) <= _packed.get("n", 0) + 10):
+        return
+    try:
+        blob = pickle.dumps(dict(day=today, files={n: (folder / n).read_bytes() for n in have}))
+        tmp = PACK.with_suffix(".tmp")
+        tmp.write_bytes(blob)
+        tmp.replace(PACK)
+        del blob
+        _packed.update(day=today, n=len(have))
+        import cachesync
+        cachesync.changed(PACK.name)
+    except Exception as e:
+        log.warning("pack intraday: %s", e)
+
+
+def unpack_intraday():
+    """On start-up: restore today's past-candle cache from the bundle (if it is today's)."""
+    try:
+        if not PACK.exists():
+            return
+        pk = pickle.loads(PACK.read_bytes())
+        if pk.get("day") != dt.date.today().isoformat():
+            return
+        folder = CACHE / f"intra_{pk['day']}"
+        folder.mkdir(parents=True, exist_ok=True)
+        for n, b in pk["files"].items():
+            if not (folder / n).exists():
+                (folder / n).write_bytes(b)
+        _packed.update(day=pk["day"], n=len(pk["files"]))
+        log.info("restored %d intraday histories", len(pk["files"]))
+    except Exception as e:
+        log.warning("unpack intraday: %s", e)
 
 
 def intraday(key: str, minutes: int = 5, days: int = 30, ttl: float = 60) -> pd.DataFrame:

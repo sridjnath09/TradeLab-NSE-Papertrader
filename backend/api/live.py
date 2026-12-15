@@ -190,6 +190,8 @@ def start():
     global _engine_thread
     import cachesync
     cachesync.restore()                                 # hosted: daily candles from before the restart
+    from scanner import data as _data
+    _data.unpack_intraday()                             # today's 5-minute history, so intraday scans start warm
     engine.init()
     feed()
     if _engine_thread is None or not _engine_thread.is_alive():
