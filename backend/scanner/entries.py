@@ -26,7 +26,7 @@ import numpy as np
 import pandas as pd
 
 import market
-from scanner import data, ta
+from scanner import data, intraday_ideas, ta
 from scanner.universe import CACHE, build
 
 log = logging.getLogger("entries")
@@ -120,10 +120,10 @@ def _bar_label(ts: pd.Timestamp, tf: str) -> str:
     return (f"{ts:%d %b} {ts:%H:%M}" if tf in TF_MIN else f"wk to {ts:%d %b}" if tf == "1W" else f"{ts:%d %b}")
 
 
-def _rows_for(u, tf: str, bars: pd.DataFrame, n_done: int, htf: int, ltp: float | None) -> list[dict]:
+def _rows_for(u, tf: str, bars: pd.DataFrame, n_done: int, htf: int, ltp: float | None, d: pd.DataFrame | None = None) -> list[dict]:
     if len(bars) < 80:
         return []
-    d = ta.indicators(bars.tail(700))
+    d = ta.indicators(bars.tail(700)) if d is None else d                 # d: precomputed indicators of bars.tail(700)
     n_done -= len(bars) - len(d)
     out = []
     for e in evaluate(d, n_done):
@@ -159,7 +159,7 @@ def _scan_intraday(progress) -> tuple[list[dict], int]:
         m5.update(data.intraday_many(keys[i:i + 25], 5, 30, ttl=60))
         progress(min(i + 25, len(keys)), len(keys))
     now = dt.datetime.now()
-    rows = []
+    rows, ideas = [], []
     for u in uni.itertuples():
         bars = m5.get(u.key)
         if bars is None or len(bars) < 100:
@@ -167,12 +167,22 @@ def _scan_intraday(progress) -> tuple[list[dict], int]:
         dD = data.with_today(hist.get(u.key, pd.DataFrame()), q.get(u.key))
         htf = _trend(ta.indicators(dD.tail(300))) if len(dD) >= 30 else 0
         ltp = (q.get(u.key) or {}).get("ltp")
+        frames = {}
         for tf, mins in TF_MIN.items():
             b = data.resample(bars, f"{mins}min")
             try:
-                rows += _rows_for(u, tf, b, _intraday_done(b, mins, now), htf, ltp)
+                frames[tf] = ta.indicators(b.tail(700)) if len(b) >= 80 else None
+                rows += _rows_for(u, tf, b, _intraday_done(b, mins, now), htf, ltp, frames[tf])
             except Exception as e:
                 log.debug("entries %s %s: %s", u.symbol, tf, e)
+        try:
+            prev = float(dD.close.iloc[-2]) if len(dD) > 1 and dD.index[-1].date() == now.date() else float(dD.close.iloc[-1]) if len(dD) else None
+            x = intraday_ideas.idea(u, bars, frames, htf, ltp, prev)
+            if x:
+                ideas.append(x)
+        except Exception as e:
+            log.debug("ideas %s: %s", u.symbol, e)
+    _state["intraday"]["ideas"] = ideas                     # intraday top ideas, from the same candles
     return rows, len(uni)
 
 
@@ -203,7 +213,7 @@ def _scan_swing(progress) -> tuple[list[dict], int]:
 
 
 SCANS = {"intraday": _scan_intraday, "swing": _scan_swing}
-_state: dict = {g: dict(rows=None, asof=0.0, universe=0, busy=False, done=0, total=0, error=None, want=0.0, force=False) for g in GROUPS}
+_state: dict = {g: dict(rows=None, asof=0.0, universe=0, busy=False, done=0, total=0, error=None, want=0.0, force=False, ideas=None) for g in GROUPS}
 _lock = threading.Lock()
 _thread = None
 
@@ -230,7 +240,7 @@ def _due(g: str, now: dt.datetime) -> bool:
 def _save():
     try:
         CACHE.mkdir(exist_ok=True)
-        snap = {g: dict(rows=st["rows"], asof=st["asof"], universe=st["universe"]) for g, st in _state.items() if st["rows"] is not None}
+        snap = {g: dict(rows=st["rows"], asof=st["asof"], universe=st["universe"], ideas=st.get("ideas")) for g, st in _state.items() if st["rows"] is not None}
         tmp = FILE.with_suffix(".tmp")
         with open(tmp, "wb") as f:
             pickle.dump(snap, f)
@@ -255,7 +265,9 @@ def _load():
             snap = pickle.load(f)
         for g, v in snap.items():
             if g in _state and _state[g]["rows"] is None and time.time() - v["asof"] < 4 * 86400:
-                _state[g].update(rows=v["rows"], asof=v["asof"], universe=v["universe"])
+                _state[g].update(rows=v["rows"], asof=v["asof"], universe=v["universe"], ideas=v.get("ideas"))
+                if g == "intraday" and v.get("ideas") is None:
+                    _state[g]["force"] = True                 # saved before intraday ideas existed: refresh once
     except FileNotFoundError:
         pass
     except Exception as e:
@@ -320,6 +332,21 @@ def start():
     """With the app: show the last saved results at once and keep both scans fresh during market hours."""
     _load()
     _ensure()
+
+
+def ideas(force: bool = False) -> dict:
+    """Intraday top ideas (computed by the intraday scan). Looking keeps the scan fresh, like the Fresh entries page."""
+    _load()
+    s = _state["intraday"]
+    s["want"] = time.time()
+    if force and not s["busy"]:
+        s["force"] = True
+    _ensure()
+    return dict(status="ready" if s.get("ideas") is not None else "loading", busy=s["busy"], progress=[s["done"], s["total"]],
+                error=s["error"], asof=s["asof"] or None, rows=[_clean(r) for r in s.get("ideas") or []],
+                weights=dict(w15=intraday_ideas.W15, w1h=intraday_ideas.W1H, w5=intraday_ideas.W5, trend=intraday_ideas.TREND_W,
+                             vwap=intraday_ideas.VWAP_PTS, orb=intraday_ideas.ORB_PTS, daily=intraday_ideas.HTF_PTS,
+                             volume=intraday_ideas.VOL_PTS))
 
 
 def payload(group: str, force: bool = False) -> dict:

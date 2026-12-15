@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, ChevronDown, Download, Flame, Landmark, Loader2, Newspaper, RefreshCw } from "lucide-react";
 import clsx from "clsx";
 import { api } from "../lib/api";
@@ -127,17 +127,45 @@ function Loading({ seg }: { seg: Seg }) {
 }
 
 // ---------------- Top ideas ----------------
+type IntraIdea = { symbol: string; key: string; score: number; parts: Record<string, number>; M5: number; M15: number; M30: number | null; H1: number; htf: number;
+  ltp: number; chg: number | null; vwap: number | null; vwap_dist: number | null; orb: string; rvol: number | null; tags: string[]; why: string[];
+  how: string; entry: number; sl: number; risk_pct: number; t1: number; t2: number; t3: number; rr2: number; session: string };
+type IntraResp = { status: "ready" | "loading"; busy: boolean; progress: [number, number]; error: string | null; asof: number | null; rows: IntraIdea[] };
+const savedMode = (): "positional" | "intraday" => { try { return localStorage.getItem("ideasMode") === "intraday" ? "intraday" : "positional"; } catch { return "positional"; } };
+
+/** Intraday mode: the same rows, re-scored and re-planned on today's 5m / 15m / 1h action (F&O stocks only). */
+function useIntradayIdeas(on: boolean, rows: ScanRow[]) {
+  const { data } = useQuery({ queryKey: ["ideas-intraday"], queryFn: () => api.get<IntraResp>("/api/ideas/intraday"), enabled: on,
+    refetchInterval: (q) => (q.state.data?.status === "ready" && !q.state.data.busy ? 60_000 : 5000), staleTime: 30_000, gcTime: 30 * 60_000 });
+  const merged = useMemo(() => {
+    if (!on || data?.status !== "ready") return null;
+    const base = new Map(rows.map((r) => [r.symbol, r]));
+    return data.rows.flatMap((x): ScanRow[] => {
+      const r = base.get(x.symbol);
+      if (!r) return [];
+      return [{ ...r, score: x.score, direction: x.score >= 0 ? 1 : -1, H1: x.H1, M15: x.M15, M5: x.M5, M30: x.M30, how: x.how, entry: x.entry, sl: x.sl,
+        risk_pct: x.risk_pct, t1: x.t1, t2: x.t2, t3: x.t3, rr2: x.rr2, setups: x.tags, setup_notes: x.why.join(" · ") }];
+    });
+  }, [on, data, rows]);
+  return { data, merged };
+}
+
 function TopIdeas({ rows, seg }: { rows: ScanRow[]; seg: Seg }) {
   const [minTo, setMinTo] = useState(10);
   const [fno, setFno] = useState(false);
   const [n, setN] = useState(15);
   const [oiF, setOiF] = useState<string[]>([]);
+  const [mode, setModeS] = useState(savedMode);
+  const setMode = (m: "positional" | "intraday") => { setModeS(m); try { localStorage.setItem("ideasMode", m); } catch { /* private mode */ } };
+  const intra = seg === "Stock" && mode === "intraday";
+  const { data: idata, merged } = useIntradayIdeas(intra, rows);
+  const src = intra ? merged ?? [] : rows;
   const pool = useMemo(() => {
-    let p = rows.filter((r) => r.segment !== "Stock" || (r.turnover_cr ?? 0) >= minTo);
+    let p = src.filter((r) => r.segment !== "Stock" || (r.turnover_cr ?? 0) >= minTo);
     if (fno) p = p.filter((r) => r.fno);
     if (seg === "Index") p = p.filter((r) => !FOCUS.includes(r.symbol));
     return p;
-  }, [rows, minTo, fno, seg]);
+  }, [src, minTo, fno, seg]);
   const counts = useMemo(() => Object.fromEntries(BUILDUPS.map((b) => [b, pool.filter((r) => r.buildup === b).length])), [pool]);
   const f = oiF.length ? pool.filter((r) => oiF.includes(r.buildup)) : pool;
   const bull = [...f].filter((r) => r.score > 0).sort((a, b) => b.score - a.score).slice(0, n);
@@ -146,9 +174,22 @@ function TopIdeas({ rows, seg }: { rows: ScanRow[]; seg: Seg }) {
     <div className="space-y-4">
       {seg === "Index" && <><SectionHead title="Nifty 50 · Sensex · Bank Nifty" /><FocusCards /></>}
       {seg !== "Index" && <>
+      {seg === "Stock" && <div className="flex flex-wrap items-center gap-3">
+        <div className="seg w-64">
+          <button data-on={!intra} onClick={() => setMode("positional")}>Positional</button>
+          <button data-on={intra} onClick={() => setMode("intraday")}>Intraday</button>
+        </div>
+        <span className="text-xs text-muted">{intra
+          ? <>F&O stocks ranked on today's action: 15m / 1h / 5m trend, VWAP, opening range, volume vs normal, daily trend.
+            {idata?.asof ? ` Updated ${new Date(idata.asof * 1000).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}, after each 15-minute bar.` : ""}
+            {idata?.rows?.[0] && idata.rows[0].session !== new Date().toLocaleDateString("en-CA") ? ` From the ${idata.rows[0].session} session (market closed).` : ""}</>
+          : "Daily and weekly trend, setups, futures OI and strength vs Nifty: trades held for days to weeks."}</span>
+      </div>}
+      {intra && !merged ? <div className="card flex items-center justify-center gap-2 px-4 py-12 text-sm text-muted"><Loader2 size={16} className="animate-spin" />
+        Scoring F&O stocks on today's intraday charts{idata?.progress?.[1] ? ` (${idata.progress[0]}/${idata.progress[1]})` : ""}…</div> : <>
       <div className="flex flex-wrap items-end gap-3">
         {seg === "Stock" && <Field label="Min turnover ₹ cr/day"><input className="input w-28" type="number" value={minTo} onChange={(e) => setMinTo(Number(e.target.value))} /></Field>}
-        {seg === "Stock" && <Toggle on={fno} set={setFno} label="F&O only" />}
+        {seg === "Stock" && !intra && <Toggle on={fno} set={setFno} label="F&O only" />}
         <Field label="Show top"><select className="input w-24" value={n} onChange={(e) => setN(Number(e.target.value))}>{[10, 15, 25, 40].map((x) => <option key={x}>{x}</option>)}</select></Field>
         <div>
           <span className="label">Futures OI build-up (today)</span>
@@ -165,10 +206,14 @@ function TopIdeas({ rows, seg }: { rows: ScanRow[]; seg: Seg }) {
           </div>
         </div>
       </div>
-      <SectionHead title="Bullish, ranked" tone="up" count={bull.length} />
-      <IdeasTable rows={bull} seg={seg} />
-      <SectionHead title="Bearish, ranked" tone="down" count={bear.length} />
-      <IdeasTable rows={bear} seg={seg} />
+      <SectionHead title={intra ? "Intraday longs, ranked" : "Bullish, ranked"} tone="up" count={bull.length} />
+      <IdeasTable rows={bull} seg={seg} intraday={!intra} />
+      <SectionHead title={intra ? "Intraday shorts, ranked" : "Bearish, ranked"} tone="down" count={bear.length} />
+      <IdeasTable rows={bear} seg={seg} intraday={!intra} />
+      {intra && <p className="text-[11px] text-muted">Intraday score = 0.55 × (0.45 × 15m + 0.35 × 1h + 0.20 × 5m chart score) ± 10 VWAP ± 8 opening range (first 15 min) ± 8 daily trend,
+        plus up to 8 when volume runs above normal for this time of day. Entry, stop and targets come from the 15-minute chart; exit by the close. Futures OI is today's.
+        A fixed description of today's chart, not backtested. This is analysis, not financial advice.</p>}
+      </>}
       </>}
     </div>
   );

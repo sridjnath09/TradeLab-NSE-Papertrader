@@ -467,6 +467,11 @@ def fresh_entries(group: str = "intraday", force: bool = False):
     return _bad(entries.payload, group, force)
 
 
+@app.get("/api/ideas/intraday", dependencies=[Depends(require)])
+def intraday_ideas(force: bool = False):
+    return entries.ideas(force)
+
+
 @app.post("/api/scan/intraday", dependencies=[Depends(require)])
 def scan_intraday(body: dict = Body(...)):
     return scanner_api.intraday_fill(body.get("seg", "Stock"), body.get("symbols") or [], bool(body.get("intraday", True)))
