@@ -108,9 +108,14 @@ def option_expiries(key: str) -> list[dt.date]:
     return universe.option_expiries(key)
 
 
+_fetched: dict = {}                                    # (key, expiry) -> when the cached chain was fetched
+
+
 @ttl_cache(30)
 def _chain(key: str, expiry: dt.date):
-    return oi.chain(key, expiry)
+    out = oi.chain(key, expiry)
+    _fetched[(key, expiry)] = time.time()
+    return out
 
 
 def option_symbols(seg: str) -> list[str]:
@@ -259,23 +264,31 @@ def oi_change(symbol: str, expiry: str | None, window: str = "Yesterday", width:
     if not exps:
         return dict(symbol=symbol, expiries=[], error="No options listed for this instrument.")
     exp = dt.date.fromisoformat(expiry) if expiry and dt.date.fromisoformat(expiry) in exps else exps[0]
-    oi_track.watch([key])
+    oi_track.watch([key], exp)
     spot, ch = _chain(key, exp)
+    as_of = _fetched.get((key, exp), time.time())
     if ch.empty:
         return dict(symbol=symbol, expiries=[e.isoformat() for e in exps], expiry=exp.isoformat(), error="Empty option chain.")
     oi_track.add_snapshot(key, exp, ch)
     base, since, note = None, "yesterday's close", None
     mins = WINDOWS.get(window)
     if mins:
-        b = oi_track.base_snapshot(key, exp, mins)
         snaps = oi_track.snapshots(key, exp)
+        is_open = market.market_open("MCX" if key.startswith("MCX") else "NSE")
+        ref = None if is_open or not snaps else snaps[-1][0]          # closed: the session's last hour, not the last hour
+        b = oi_track.base_snapshot(key, exp, mins, ref)
+        if b is not None and ref is not None:
+            note = f"Market closed: comparing the close with {window} before the last snapshot ({dt.datetime.fromtimestamp(ref):%H:%M})."
         if b is None:
-            first = dt.datetime.fromtimestamp(snaps[0][0]) if snaps else dt.datetime.now()
-            note = (f"Collecting OI snapshots every 2 minutes since {first:%H:%M} (market hours, while the app is in "
-                    f"use). '{window}' becomes available about {first + dt.timedelta(minutes=mins):%H:%M}. Showing the "
-                    "change since yesterday meanwhile.")
+            if not is_open and not snaps:
+                note = f"'{window}' compares snapshots taken during today's session; there are none today (market closed). Showing the change since yesterday."
+            else:
+                first = dt.datetime.fromtimestamp(snaps[0][0]) if snaps else dt.datetime.now()
+                note = (f"OI snapshots are taken every 2 minutes; today's start at {first:%H:%M}. '{window}' becomes "
+                        f"available about {first + dt.timedelta(minutes=mins):%H:%M}. Showing the change since yesterday meanwhile.")
         else:
-            base, since = b[1], f"{dt.datetime.fromtimestamp(b[0]):%H:%M}"
+            ago = round(((ref or as_of) - b[0]) / 60)
+            base, since = b[1], f"{dt.datetime.fromtimestamp(b[0]):%H:%M} ({ago} min ago)"
     chg = oi_track.changes(ch, base)
     sm = oi_track.summary(chg, spot, width)
     ai = int((chg.strike - spot).abs().idxmin())
@@ -293,7 +306,7 @@ def oi_change(symbol: str, expiry: str | None, window: str = "Yesterday", width:
                 put_add=item(sm["put_add"]), call_add=item(sm["call_add"]), call_cut=item(sm["call_cut"]),
                 put_cut=item(sm["put_cut"]), totals=dict(pe_add=_v(sm["pe_add"], 0), ce_add=_v(sm["ce_add"], 0),
                                                          pe_cut=_v(sm["pe_cut"], 0), ce_cut=_v(sm["ce_cut"], 0)),
-                rows=rows, timeline=timeline)
+                rows=rows, timeline=timeline, as_of=as_of, window=window if base is not None or not mins else "Yesterday")
 
 
 # ---------------- news ----------------

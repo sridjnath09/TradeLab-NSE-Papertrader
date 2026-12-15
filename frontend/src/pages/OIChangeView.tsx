@@ -16,7 +16,7 @@ type Item = { strike: number; oi: number; act: string };
 type OC = { symbol: string; expiries: string[]; expiry: string; error?: string; spot: number; atm: number; since: string; note: string | null;
   tilt: string; put_add: Item[]; call_add: Item[]; call_cut: Item[]; put_cut: Item[];
   totals: { pe_add: number; ce_add: number; pe_cut: number; ce_cut: number }; rows: { strike: number; CE: Side; PE: Side }[];
-  timeline: { t: number; call_oi: number; put_oi: number; pcr: number | null }[] };
+  timeline: { t: number; call_oi: number; put_oi: number; pcr: number | null }[]; as_of?: number; window?: string };
 
 const WINDOWS = ["Yesterday", "1 hour", "30 min", "15 min", "5 min"];
 // writing calls / exiting puts = bearish (red); writing puts / exiting calls = bullish (green)
@@ -31,7 +31,8 @@ export function OIChangeView() {
   const [win, setWin] = useState("Yesterday");
   const [width, setWidth] = useState(10);
   const { data, isLoading, isFetching } = useQuery({
-    queryKey: ["oichange", symbol, exp, win, width], enabled: !!symbol, placeholderData: keepPreviousData, refetchInterval: 60_000,
+    queryKey: ["oichange", symbol, exp, win, width], enabled: !!symbol, placeholderData: keepPreviousData,
+    refetchInterval: win === "5 min" || win === "15 min" ? 30_000 : 60_000, staleTime: 15_000,   // snapshots every 2 min; the chain every 30 s
     queryFn: () => api.get<OC>(`/api/oichange?symbol=${encodeURIComponent(symbol!)}&window=${encodeURIComponent(win)}&width=${width}${exp ? `&expiry=${exp}` : ""}`),
   });
   return (
@@ -50,6 +51,9 @@ export function OIChangeView() {
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <h2 className="text-base font-bold">{data.symbol} <span className="num font-semibold text-muted">· spot {px(data.spot)}</span></h2>
           <span className="text-sm text-muted">changes since {data.since}</span>
+          {data.window && data.window !== win && <span className="chip bg-warn/15 text-[11px] text-warn">{win} not available yet: showing vs yesterday</span>}
+          {data.as_of && <span className="num text-[11px] text-faint">updated {new Date(data.as_of * 1000).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+            {" "}· refreshes every {win === "5 min" || win === "15 min" ? 30 : 60}s</span>}
           <span className={clsx("chip text-[12px]", data.tilt === "Bullish" ? "bg-up/15 text-up" : data.tilt === "Bearish" ? "bg-down/15 text-down" : "bg-raised text-muted")}>
             Writers lean {data.tilt}</span>
         </div>

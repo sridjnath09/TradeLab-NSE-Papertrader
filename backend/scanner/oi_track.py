@@ -1,9 +1,10 @@
 """Where are option writers adding or leaving? Option-chain OI snapshots through the day + per-strike actions.
 
-A small background thread snapshots the nearest-expiry option chain every SNAP_EVERY seconds during market hours for the
-watched underlyings (Nifty 50, Sensex, Bank Nifty by default, plus anything opened in the OI-change view), but only
-while someone has used the app recently. Snapshots are kept for the day (memory + .cache/oi_snap_<date>.pkl), so
-"last 15 min / 30 min / 1 hour" can be compared with now. "Today" needs no snapshots (chain has yesterday's OI/close).
+A small background thread snapshots option chains every SNAP_EVERY seconds during market hours: Nifty 50, Sensex and
+Bank Nifty (nearest expiry) always, from the open, so "1 hour" works whenever the page is opened; anything else opened in
+the OI-change view (any expiry) while it was viewed in the last ACTIVE seconds. Snapshots are kept for the day (memory
++ .cache/oi_snap.pkl, copied to the cloud by cachesync so a restart keeps them), so "last 5 / 15 / 30 min / 1 hour" can
+be compared with now. "Yesterday" needs no snapshots (the chain has yesterday's OI/close).
 
 Per strike and side, comparing now with the base (yesterday's close for Today, or an earlier snapshot):
   OI up,   premium down -> Writing         (sellers adding: calls = resistance building, puts = support building)
@@ -29,14 +30,13 @@ SNAP_EVERY, ACTIVE = 120, 1800                       # snapshot every 2 min; kee
 DEFAULT_WATCH = ["NSE_INDEX|Nifty 50", "BSE_INDEX|SENSEX", "NSE_INDEX|Nifty Bank"]
 COLS = ["strike", "CE_oi", "PE_oi", "CE_ltp", "PE_ltp"]
 _snaps: dict = {}                                     # (key, expiry) -> list[(ts, DataFrame)]
-_watch: dict = {}                                     # key -> last time someone looked
+_watch: dict = {}                                     # (key, expiry or None = nearest) -> last time someone looked
 _lock = threading.Lock()
 _thread = None
 _day = None
 
 
-def _file() -> "pathlib.Path":
-    return CACHE / f"oi_snap_{dt.date.today().isoformat()}.pkl"
+FILE = CACHE / "oi_snap.pkl"                         # {"day": iso date, "snaps": {...}}; a fixed name so cachesync can keep it
 
 
 def _load_day():
@@ -45,23 +45,24 @@ def _load_day():
     if _day == today:
         return
     _snaps.clear()
-    f = _file()
-    if f.exists():
-        try:
-            _snaps.update(pickle.loads(f.read_bytes()))
-        except Exception:
-            pass
-    for old in CACHE.glob("oi_snap_*.pkl"):
-        if old != f:
-            old.unlink(missing_ok=True)
+    try:
+        saved = pickle.loads(FILE.read_bytes()) if FILE.exists() else {}
+        if saved.get("day") == today.isoformat():
+            _snaps.update(saved["snaps"])
+    except Exception:
+        pass
+    for old in CACHE.glob("oi_snap_*.pkl"):                # the old per-day files
+        old.unlink(missing_ok=True)
     _day = today
 
 
 def _save():
     CACHE.mkdir(exist_ok=True)
-    tmp = _file().with_suffix(".tmp")
-    tmp.write_bytes(pickle.dumps(dict(_snaps)))
-    tmp.replace(_file())
+    tmp = FILE.with_suffix(".tmp")
+    tmp.write_bytes(pickle.dumps(dict(day=dt.date.today().isoformat(), snaps=dict(_snaps))))
+    tmp.replace(FILE)
+    import cachesync
+    cachesync.changed(FILE.name)
 
 
 def add_snapshot(key: str, expiry: dt.date, ch: pd.DataFrame, min_gap: float = 60):
@@ -87,12 +88,13 @@ def snapshots(key: str, expiry: dt.date) -> list:
         return list(_snaps.get((key, expiry), []))
 
 
-def base_snapshot(key: str, expiry: dt.date, minutes: int):
-    """The snapshot closest to `minutes` ago (within half the window), or None while still collecting."""
-    target = time.time() - minutes * 60
+def base_snapshot(key: str, expiry: dt.date, minutes: int, ref: float | None = None):
+    """The snapshot closest to `minutes` ago, within 10% of the window (at least 2.5 min, the snapshot spacing plus
+    slack), or None while still collecting: "1 hour" really compares with about an hour ago."""
+    target = (ref or time.time()) - minutes * 60             # ref: after the close, the last snapshot
     best = None
     for ts, df in snapshots(key, expiry):
-        if abs(ts - target) <= max(90, minutes * 30) and (best is None or abs(ts - target) < abs(best[0] - target)):
+        if abs(ts - target) <= max(150, minutes * 6) and (best is None or abs(ts - target) < abs(best[0] - target)):
             best = (ts, df)
     return best
 
@@ -105,29 +107,32 @@ def _loop():
     while True:
         try:
             now = time.time()
-            for key in list(_watch):
-                if key.startswith("MCX") or now - _watch[key] > ACTIVE or not _market_open(key):   # MCX chains are
-                    # heavy (built from many quotes): they are snapshotted only while the view is open
+            todo = {(k, None) for k in DEFAULT_WATCH} | {w for w, t in list(_watch.items()) if now - t <= ACTIVE}
+            for key, exp in todo:
+                if key.startswith("MCX") or not _market_open(key):  # MCX chains are heavy (built from many quotes):
+                    continue                                       # snapshotted only by the view itself
+                if exp is None:
+                    exps = universe.option_expiries(key)
+                    if not exps:
+                        continue
+                    exp = exps[0]
+                last = snapshots(key, exp)
+                if last and now - last[-1][0] < SNAP_EVERY - 10:
                     continue
-                exps = universe.option_expiries(key)
-                if not exps:
-                    continue
-                last = snapshots(key, exps[0])
-                if last and now - last[-1][0] < SNAP_EVERY:
-                    continue
-                spot, ch = oi.chain(key, exps[0])
-                add_snapshot(key, exps[0], ch, min_gap=SNAP_EVERY - 10)
+                spot, ch = oi.chain(key, exp)
+                add_snapshot(key, exp, ch, min_gap=SNAP_EVERY - 10)
         except Exception:
             pass                                       # rate-limited / network: try again next round
         time.sleep(10)
 
 
-def watch(keys: list[str]):
-    """Mark underlyings as in use (keeps snapshots coming) and make sure the collector runs."""
+def watch(keys: list, expiry: dt.date | None = None):
+    """Mark underlyings (and the expiry being viewed) as in use, and make sure the collector runs.
+    Called with no keys at start-up: the default indices are always collected in market hours."""
     global _thread
     now = time.time()
     for k in keys:
-        _watch[k] = now
+        _watch[(k, expiry)] = now
     if _thread is None or not _thread.is_alive():
         _thread = threading.Thread(target=_loop, name="oi-snapshots", daemon=True)
         _thread.start()
