@@ -13,8 +13,7 @@ from scanner import universe
 
 PRODUCT_LABEL = {"MIS": "Intraday", "NRML": "Carry (overnight)", "CNC": "Delivery"}
 SEG_FUT = {"Index": "Index futures", "Stock": "Stock futures", "Commodity": "Commodity futures"}
-MCX_FUTURES = ["CRUDEOIL", "CRUDEOILM", "NATURALGAS", "NATGASMINI", "GOLD", "GOLDM", "GOLDPETAL", "SILVER", "SILVERM",
-               "SILVERMIC", "COPPER", "ZINC", "ZINCMINI", "ALUMINIUM", "ALUMINI", "LEAD", "LEADMINI", "NICKEL"]
+MCX_FUTURES = ["CRUDEOIL", "CRUDEOILM", "NATURALGAS", "NATGASMINI"]   # crude + natgas, with their mini contracts
 
 
 @ttl_cache(6 * 3600)

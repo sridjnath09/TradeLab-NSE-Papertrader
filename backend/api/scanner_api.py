@@ -62,9 +62,6 @@ def scan_result(seg: str, intraday: bool = True, force: bool = False) -> pd.Data
     res = bg.request(*_job(seg, intraday), force=force, keep_fresh=True)
     if res is None:
         bg.prefetch(*_job(seg, intraday))
-    for other in SEGMENTS:                                  # get the other universes ready in the background
-        if other != seg:
-            bg.prefetch((other,), intraday)
     return res
 
 

@@ -8,7 +8,7 @@ import { usePortfolio } from "../lib/portfolio";
 import { useScanUI } from "../lib/scan";
 import { useRoute, useUI } from "../lib/ui";
 import { px } from "../lib/format";
-import { JobLoading, JobStamp, type JobResp } from "./TriggersView";
+import { JobLoading, JobStamp, type JobResp } from "../components/Job";
 import { Curve, Kpi, Level, StatusChip } from "./SwingView";
 
 type Rec = { n: number; wins?: number; pop?: number; pop_lo?: number; pop_hi?: number; avg_r?: number; hit_t1?: number; hit_t2?: number;

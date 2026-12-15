@@ -53,7 +53,7 @@ def _client_id(redirect: str) -> str:
     if reg.get(redirect):
         return reg[redirect]
     r = requests.post(BASE + "/register", timeout=20, json=dict(
-        client_name="Trader (paper) portfolio review", redirect_uris=[redirect], grant_types=["authorization_code", "refresh_token"],
+        client_name="TradeLab portfolio review", redirect_uris=[redirect], grant_types=["authorization_code", "refresh_token"],
         response_types=["code"], token_endpoint_auth_method="none"))
     if r.status_code >= 300 or "client_id" not in r.json():
         raise LinkError(f"Upstox didn't accept the app registration ({r.status_code})")

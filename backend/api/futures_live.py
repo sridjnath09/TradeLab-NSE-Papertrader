@@ -5,30 +5,33 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
-import pickle
+import time
 
 import numpy as np
+import upstox_client
 
-from api import fno_tools, instruments as ins, strategy
+from api import instruments as ins, strategy
 from api.cache import ttl_cache
 from scanner import data, futures, oi
-from scanner.universe import CACHE
 
 log = logging.getLogger("futures_live")
 ROLL_DAYS = 10            # front month closer than this to expiry: use the next month (a trade lasts ~7 sessions)
 OI_ADJ = 10               # ordering nudge (points) when OI confirms / contradicts; not part of the replay
-_store: dict = {}
+_store: dict = {}                 # contract key -> (fetched at, 60 days of daily candles with OI); memory only
 
 
 def _fut_hist(key: str):
-    if not _store:
-        try:
-            f = CACHE / fno_tools.HIST_FILE
-            _store.update(pickle.loads(f.read_bytes()) if f.exists() else {})
-        except Exception:
-            pass
+    """Daily candles with OI for one futures contract, fetched only for the picks on screen (cached 30 minutes)."""
+    hit = _store.get(key)
+    if hit and time.time() - hit[0] < 1800:
+        return hit[1]
     try:
-        return fno_tools._hist(key, _store)
+        today = dt.date.today()
+        r = data._call(upstox_client.HistoryV3Api(data.client()).get_historical_candle_data1, key, "days", 1,
+                       today.isoformat(), (today - dt.timedelta(days=60)).isoformat())
+        df = data._frame(r.data.candles)
+        _store[key] = (time.time(), df)
+        return df
     except Exception as e:
         log.debug("fut hist %s: %s", key, e)
         return None

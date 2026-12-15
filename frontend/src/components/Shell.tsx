@@ -48,7 +48,7 @@ export function Shell({ onLogout }: { onLogout: () => void }) {
       <header className="z-20 flex h-14 shrink-0 items-center gap-3 border-b border-line bg-surface px-3 lg:px-4">
         <div className="flex shrink-0 items-center gap-2 pr-1">
           <img src="/icon.svg" className="h-7 w-7" alt="" />
-          <span className="hidden text-[15px] font-bold tracking-tight sm:block">Trader</span>
+          <span className="hidden text-[15px] font-bold tracking-tight sm:block">TradeLab</span>
           <span className="chip bg-warn/15 text-warn">PAPER</span>
         </div>
         <nav className="hidden shrink-0 items-center gap-0.5 lg:flex">

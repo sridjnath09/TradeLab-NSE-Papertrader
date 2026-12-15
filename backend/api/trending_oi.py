@@ -139,12 +139,16 @@ def _build(symbol, interval, width, r, exps, exp, sessions, d, notice, prev, t0,
     if not stamps or stamps[-1] < grid_end:
         stamps.append(grid_end)                                       # the interval in progress (live)
 
-    def oi_at(df: pd.DataFrame | None, ts: dt.datetime) -> float | None:
-        if df is None or df.empty:
-            return None
-        x = df.oi[df.index < ts]
-        x = x[x > 0]
-        return float(x.iloc[-1]) if len(x) else None
+    def positive(df: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
+        m = df.oi.to_numpy(float) > 0
+        return df.index.to_numpy()[m], df.oi.to_numpy(float)[m]
+
+    def oi_at(pos: tuple, ts) -> np.ndarray:
+        """OI of the last candle (with OI) strictly before each time in ts; NaN where there is none. One sorted
+        search per contract instead of a pandas filter per time (this loop was most of the page's CPU)."""
+        t, v = pos
+        i = np.searchsorted(t, np.asarray(ts, dtype="datetime64[ns]"), side="left") - 1
+        return np.where(i >= 0, v[np.clip(i, 0, None)] if len(v) else np.nan, np.nan)
 
     call_chg = np.zeros(len(stamps)); put_chg = np.zeros(len(stamps))
     call_oi = np.zeros(len(stamps)); put_oi = np.zeros(len(stamps))
@@ -153,13 +157,16 @@ def _build(symbol, interval, width, r, exps, exp, sessions, d, notice, prev, t0,
         df = frames.get(ik)
         if df is None or df.empty:
             continue
-        base = oi_at(df, dt.datetime.combine(prev, dt.time(23, 59))) if prev else None
+        pos = positive(df)
+        base = float(oi_at(pos, [dt.datetime.combine(prev, dt.time(23, 59))])[0]) if prev else np.nan
+        base = None if np.isnan(base) else base
         if base is None:
             day_oi = df.oi[(df.index >= t0) & (df.index < t1) & (df.oi > 0)]
             base = float(day_oi.iloc[0]) if len(day_oi) else None
         if base is None:
             continue
-        vals = np.array([oi_at(df, ts) or base for ts in stamps])
+        vals = oi_at(pos, stamps)
+        vals = np.where(np.isnan(vals), base, vals)
         (call_chg if s == "CE" else put_chg)[:] += vals - base
         (call_oi if s == "CE" else put_oi)[:] += vals
         per_strike.append(dict(strike=k, side=s, base=base, now=float(vals[-1]), chg=float(vals[-1] - base)))
@@ -357,6 +364,13 @@ def refresh_live(now: dt.datetime | None = None) -> list[tuple]:
     return done
 
 
+def refresh(symbol: str, expiry: str | None, day: str | None, width: int = 7):
+    """The page's Refresh button: refetch the chain and the newest minute candles now (bypassing every cache)."""
+    width = max(2, min(int(width), 15))
+    _inputs.refresh_now(symbol, expiry, day, width, _extra=dict(candle_ttl=0))
+    trending.cache_clear()
+
+
 def _live_loop():
     while True:
         now = dt.datetime.now()
@@ -416,8 +430,19 @@ def check_breakouts(now: dt.datetime | None = None, notify=None) -> list[str]:
     return sent
 
 
+def _warm():
+    """At start-up: load the default views (nearest expiry, ±7 strikes) so the first open of the page is instant."""
+    from scanner import universe
+    for sym in list(universe.SHOWN_INDICES) + ["CRUDEOIL", "NATURALGAS"]:
+        try:
+            _inputs(sym, None, None, 7)
+        except Exception as e:
+            log.debug("warm %s: %s", sym, e)
+
+
 def _watch_loop():
     import time
+    _warm()
     while True:
         try:
             if _watch_list() and data.LIMIT.budget_ok(0.6):

@@ -28,8 +28,7 @@ INDICES = {   # display name -> trading_symbol in the master
     "NIFTY INFRA": "NIFTY INFRA", "NIFTY OIL & GAS": "NIFTY OIL AND GAS", "NIFTY HEALTHCARE": "NIFTY HEALTHCARE",
     "NIFTY CONSUMER DURABLES": "NIFTY CONSR DURBL",
 }
-COMMODITIES = ["CRUDEOIL", "NATURALGAS", "GOLD", "GOLDM", "SILVER", "SILVERM", "COPPER", "ZINC", "ALUMINIUM", "LEAD",
-               "NICKEL"]
+COMMODITIES = ["CRUDEOIL", "NATURALGAS"]                         # the only MCX markets traded here
 
 _lock = threading.Lock()
 _mem: dict = {}

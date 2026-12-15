@@ -20,7 +20,7 @@ export function Login({ onDone }: { onDone: () => void }) {
       <div className="pointer-events-none absolute -bottom-48 -right-40 h-[520px] w-[520px] rounded-full bg-up/10 blur-3xl" />
       <form onSubmit={submit} className="card relative w-full max-w-sm p-7 shadow-pop animate-rise">
         <img src="/icon.svg" className="mb-5 h-11 w-11" alt="" />
-        <h1 className="text-xl font-bold tracking-tight">Welcome back</h1>
+        <h1 className="text-xl font-bold tracking-tight">Welcome back to TradeLab</h1>
         <p className="mb-6 text-sm text-muted">Sign in to your paper trading desk.</p>
         <label className="label" htmlFor="u">Username</label>
         <input id="u" className="input mb-3" autoComplete="username" value={u} onChange={(e) => setU(e.target.value)} autoFocus />

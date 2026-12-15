@@ -33,9 +33,9 @@ export const useScanUI = create<ScanUI>((set) => ({
 }));
 
 /** The latest background scan for a universe. While the first scan is running it polls every few seconds. */
-export function useScan(seg: Seg) {
+export function useScan(seg: Seg, enabled = true) {
   return useQuery({
-    queryKey: ["scan", seg], queryFn: () => api.get<ScanResp>(`/api/scan?seg=${seg}`),
+    queryKey: ["scan", seg], queryFn: () => api.get<ScanResp>(`/api/scan?seg=${seg}`), enabled,   // off = no background scan kept alive
     refetchInterval: (q) => (q.state.data?.status === "loading" ? 3000 : 30_000), staleTime: 10_000,
   });
 }

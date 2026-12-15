@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Info, Loader2, Minus } from "lucide-react";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowDown, ArrowUp, Info, Loader2, Minus, RefreshCw } from "lucide-react";
 import clsx from "clsx";
 import { api } from "../lib/api";
 import { fmtOI } from "../lib/scan";
@@ -42,6 +42,15 @@ export function TrendingOIView() {
     queryFn: () => api.get<TO>(`/api/trending-oi?symbol=${encodeURIComponent(symbol!)}&interval=${interval}&width=${width}${exp ? `&expiry=${exp}` : ""}${mode === "hist" && day ? `&day=${day}` : ""}`),
   });
   const same = data?.symbol === symbol;
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const url = (extra = "") => `/api/trending-oi?symbol=${encodeURIComponent(symbol!)}&interval=${interval}&width=${width}${exp ? `&expiry=${exp}` : ""}${mode === "hist" && day ? `&day=${day}` : ""}${extra}`;
+  const refresh = async () => {                                       // fetch the newest candles now, past every cache
+    if (!symbol || busy) return;
+    setBusy(true);
+    try { qc.setQueryData(["trending-oi", symbol, exp, mode === "hist" ? day : null, interval, width], await api.get<TO>(url("&refresh=true"))); }
+    finally { setBusy(false); }
+  };
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
@@ -54,7 +63,9 @@ export function TrendingOIView() {
         <Field label="Expiry"><select className="input w-40" value={data?.expiry || ""} onChange={(e) => setExp(e.target.value)}>{(data?.expiries || []).map((e) => <option key={e} value={e}>{fmtExp(e)}</option>)}</select></Field>
         <Field label="Interval"><select className="input w-28" value={interval} onChange={(e) => setIntv(Number(e.target.value))}>{[3, 5, 10, 15, 30, 60].map((x) => <option key={x} value={x}>{x} min</option>)}</select></Field>
         <Field label="Strikes"><select className="input w-28" value={width} onChange={(e) => setWidth(Number(e.target.value))}>{[3, 5, 7, 10, 15].map((x) => <option key={x} value={x}>ATM ± {x}</option>)}</select></Field>
-        {isFetching && <Loader2 size={16} className="mb-3 animate-spin text-faint" />}
+        <button className="btn-ghost mb-0.5 border border-line" title="Fetch the latest data now" onClick={refresh} disabled={busy || !symbol}>
+          <RefreshCw size={14} className={busy ? "animate-spin" : ""} />Refresh</button>
+        {isFetching && !busy && <Loader2 size={16} className="mb-3 animate-spin text-faint" />}
       </div>
 
       {error ? <div className="card px-4 py-8 text-center text-sm text-muted">{(error as Error).message}</div>

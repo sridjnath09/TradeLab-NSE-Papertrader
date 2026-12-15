@@ -20,14 +20,14 @@ from fastapi.staticfiles import StaticFiles
 import engine
 import market
 from api import ai_review, futures_live, review, swing_track, upstox_link
-from api import adjust, analysis, auth, fno_tools, ideas, instruments as ins, live, scanner_api, strategy, trading, trending_oi
+from api import adjust, analysis, auth, ideas, instruments as ins, live, scanner_api, strategy, trading, trending_oi
 from scanner import data, entries, futures, swing
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 os.environ.setdefault("TZ", "Asia/Kolkata")
 time.tzset()
 DIST = pathlib.Path(os.environ.get("FRONTEND_DIST") or pathlib.Path(__file__).resolve().parents[2] / "frontend" / "dist")
-WATCH_DEFAULT = ["NIFTY 50", "BANK NIFTY", "SENSEX", "RELIANCE", "HDFCBANK", "INFY", "CRUDEOIL", "NATURALGAS", "GOLD"]
+WATCH_DEFAULT = ["NIFTY 50", "BANK NIFTY", "SENSEX", "RELIANCE", "HDFCBANK", "INFY", "CRUDEOIL", "NATURALGAS"]
 
 
 @asynccontextmanager
@@ -36,7 +36,7 @@ async def lifespan(_app):
     yield
 
 
-app = FastAPI(title="Upstox Trader", lifespan=lifespan, docs_url=None, redoc_url=None)
+app = FastAPI(title="TradeLab", lifespan=lifespan, docs_url=None, redoc_url=None)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 
@@ -462,11 +462,6 @@ def swing_history():
     return entries._clean(swing_track.history())
 
 
-@app.get("/api/entries", dependencies=[Depends(require)])
-def fresh_entries(group: str = "intraday", force: bool = False):
-    return _bad(entries.payload, group, force)
-
-
 @app.get("/api/ideas/intraday", dependencies=[Depends(require)])
 def intraday_ideas(force: bool = False):
     return entries.ideas(force)
@@ -497,41 +492,12 @@ def oi_change(symbol: str, expiry: str | None = None, window: str = "Yesterday",
     return _bad(scanner_api.oi_change, symbol, expiry, window, max(4, min(width, 25)))
 
 
-def _part(job: dict, *keys) -> dict:
-    """One background option scan feeds triggers, unusual activity and traps: return just the asked-for parts."""
-    r = job["result"]
-    return {**job, "result": None if r is None else {k: r.get(k) for k in keys}}
-
-
 @app.get("/api/trending-oi", dependencies=[Depends(require)])
-def trending(symbol: str, expiry: str | None = None, day: str | None = None, interval: int = 10, width: int = 7):
+def trending(symbol: str, expiry: str | None = None, day: str | None = None, interval: int = 10, width: int = 7,
+             refresh: bool = False):
+    if refresh:                                                   # the page's Refresh button: fetch the newest candles now
+        _bad(trending_oi.refresh, symbol, expiry, day, width)
     return _bad(trending_oi.trending, symbol, expiry, day, interval, width)
-
-
-@app.get("/api/triggers", dependencies=[Depends(require)])
-def triggers(force: bool = False):
-    j = fno_tools.OPTION_SCAN.get(force)
-    return {**j, "result": None if j["result"] is None else j["result"]["triggers"]}
-
-
-@app.get("/api/uoa", dependencies=[Depends(require)])
-def uoa(force: bool = False):
-    return _part(fno_tools.OPTION_SCAN.get(force), "uoa", "market_open")
-
-
-@app.get("/api/traps", dependencies=[Depends(require)])
-def traps(force: bool = False):
-    return _part(fno_tools.OPTION_SCAN.get(force), "traps", "trap_history", "market_open")
-
-
-@app.get("/api/cycle", dependencies=[Depends(require)])
-def cycle(force: bool = False):
-    return fno_tools.CYCLE.get(force)
-
-
-@app.get("/api/straddle", dependencies=[Depends(require)])
-def straddle(symbol: str, expiry: str | None = None, minutes: int = 5):
-    return _bad(fno_tools.straddle, symbol, expiry, 1 if minutes == 1 else 5)
 
 
 @app.get("/api/news", dependencies=[Depends(require)])

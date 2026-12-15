@@ -22,6 +22,7 @@ export function IdeasTable({ rows, seg, live = true, intraday = true, empty }: {
   const { data: intra = {} } = useIntraday(seg, intraday ? rows.map((r) => r.symbol) : []);
   const wl = useWatch();
   const open = (r: ScanRow) => { setSymbol(r.symbol); go("markets"); };
+  const showOI = seg !== "Stock";                                     // stock futures data isn't fetched in scans
   if (!rows.length) return <div className="card px-4 py-8 text-center text-sm text-muted">{empty || "Nothing matches right now."}</div>;
   return (
     <div className="card overflow-hidden">
@@ -29,8 +30,8 @@ export function IdeasTable({ rows, seg, live = true, intraday = true, empty }: {
         <table className="hidden w-full min-w-[1040px] text-[13px] lg:table">
           <thead className="bg-raised text-[10px] uppercase tracking-wide text-muted">
             <tr>
-              {["Symbol", "LTP", "Chg", "Score", "D", "1H", "30m", "15m", "5m", "Setups", "Futures OI", "Entry", "Stop", "T1", "T2", ""].map((h, i) => (
-                <th key={h + i} className={clsx("px-2.5 py-2 font-semibold", i === 0 || i === 9 || i === 10 ? "text-left" : i >= 4 && i <= 8 ? "text-center" : "text-right", i === 0 && "pl-4")}>{h}</th>
+              {["Symbol", "LTP", "Chg", "Score", "D", "1H", "30m", "15m", "5m", "Setups", "Futures OI", "Entry", "Stop", "T1", "T2", ""].filter((h) => showOI || h !== "Futures OI").map((h, i) => (
+                <th key={h + i} className={clsx("px-2.5 py-2 font-semibold", ["Symbol", "Setups", "Futures OI"].includes(h) ? "text-left" : ["D", "1H", "30m", "15m", "5m"].includes(h) ? "text-center" : "text-right", i === 0 && "pl-4")}>{h}</th>
               ))}
             </tr>
           </thead>
@@ -48,7 +49,7 @@ export function IdeasTable({ rows, seg, live = true, intraday = true, empty }: {
                     <td key={i} className="px-1 text-center"><SignalArrow score={s} label="" /></td>
                   ))}
                   <td className="px-2.5"><Setups list={r.setups} /></td>
-                  <td className="px-2.5"><Buildup label={r.buildup} oi={r.oi_chg} /></td>
+                  {showOI && <td className="px-2.5"><Buildup label={r.buildup} oi={r.oi_chg} /></td>}
                   <td className="num px-2.5 text-right">{px(r.entry)}</td>
                   <td className="num px-2.5 text-right text-down">{px(r.sl)}</td>
                   <td className="num px-2.5 text-right text-up">{px(r.t1)}</td>

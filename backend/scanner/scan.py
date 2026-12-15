@@ -35,7 +35,8 @@ def run(segments: tuple[str, ...] = ("Index", "Stock", "Commodity"), progress=No
     uni = build()
     uni = uni[uni.segment.isin(segments)].reset_index(drop=True)
     hist = data.daily(list(uni.key) + [NIFTY], progress=progress)
-    q = data.quotes(list(uni.key) + [k for k in uni.fut_key.dropna()] + [NIFTY])
+    fut = [k for k in uni[uni.segment != "Stock"].fut_key.dropna()]   # no stock futures: their F&O data is fetched
+    q = data.quotes(list(uni.key) + fut + [NIFTY])                     # only when a stock's F&O tools are opened
     nifty = data.with_today(hist.get(NIFTY, pd.DataFrame()), q.get(NIFTY))
     n63 = float(nifty.close.iloc[-1] / nifty.close.iloc[-64] - 1) * 100 if len(nifty) > 64 else 0.0
     rows = []
@@ -47,7 +48,7 @@ def run(segments: tuple[str, ...] = ("Index", "Stock", "Commodity"), progress=No
         aW = ta.analyze(data.resample(df, "W-FRI"), min_bars=12)
         if not aD:
             continue
-        fq = q.get(u.fut_key) if isinstance(u.fut_key, str) else None
+        fq = q.get(u.fut_key) if isinstance(u.fut_key, str) and u.segment != "Stock" else None
         pchg = oic = None
         if fq and fq.get("prev_close") and fq.get("prev_oi"):
             pchg = (fq["ltp"] / fq["prev_close"] - 1) * 100
