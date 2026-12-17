@@ -15,7 +15,7 @@ import time
 import pandas as pd
 
 import market
-from scanner import scan
+from scanner import data, scan
 
 INTERVAL, IDLE = 120, 600
 _lock = threading.Lock()                  # one scan at a time (shared Upstox budget, shared caches)
@@ -30,7 +30,8 @@ def _run(job: tuple, reuse_fresh: bool = False) -> pd.DataFrame:
             return _state["result"][job]                 # the background thread just finished this one
         _state["busy"] = job
         try:
-            df = scan.run(segments)
+            with data.HEAVY:                             # never alongside swing / futures / the intraday scan (memory)
+                df = scan.run(segments)
             df = scan.confirm_intraday(df) if intraday else df
             df.attrs["asof"] = time.time()
             _state["result"][job], _state["asof"][job], _state["error"] = df, df.attrs["asof"], None
@@ -54,7 +55,8 @@ def _loop():
             if due:
                 _state["force"].discard(job)
                 try:
-                    _run(job)
+                    with data.background():              # the page asked for it earlier; its re-scans are background
+                        _run(job)
                 except Exception:
                     pass
         time.sleep(2)

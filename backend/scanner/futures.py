@@ -59,8 +59,9 @@ def _ema(s, n):
     return s.ewm(span=n, adjust=False).mean()
 
 
-def features(df: pd.DataFrame, nifty: pd.DataFrame) -> dict[int, pd.DataFrame]:
-    """side (+1 long, -1 short) -> per-bar rules, variants, plan and score (each bar uses only data up to it)."""
+def features(df: pd.DataFrame, nifty: pd.DataFrame, commodity: bool = False) -> dict[int, pd.DataFrame]:
+    """side (+1 long, -1 short) -> per-bar rules, variants, plan and score (each bar uses only data up to it).
+    commodity=True (MCX): the stock-only rules (strength vs Nifty, ₹ turnover) and Nifty's score parts are left out."""
     b = df[["open", "high", "low", "close", "volume"]].astype(float)
     o, h, l, c, v = b.open, b.high, b.low, b.close, b.volume
     e20, e50, e200 = _ema(c, 20), _ema(c, 50), _ema(c, 200)
@@ -94,9 +95,9 @@ def features(df: pd.DataFrame, nifty: pd.DataFrame) -> dict[int, pd.DataFrame]:
         g = pd.DataFrame(index=b.index)
         g["trend"] = (s * (c - e50) > 0) & (s * (e20 - e50) > 0) & (s * (e50 - e200) > 0) & (s * slope > 0)
         g["adx"] = (adx >= 20) & (s * (pdi - mdi) > 0)
-        g["strength"] = s * rel > 0
-        g["liquid"] = turn20 >= MIN_TURNOVER
-        g["risk"] = d.risk_pct.between(1, 6)
+        g["strength"] = (s * rel > 0) if not commodity else pd.Series(True, index=b.index)
+        g["liquid"] = (turn20 >= MIN_TURNOVER) if not commodity else pd.Series(True, index=b.index)
+        g["risk"] = d.risk_pct.between(1, 6 if not commodity else 10)   # commodities swing wider (natgas ~4% a day)
         g.iloc[:WARMUP] = False
         base = g.all(axis=1)
         brk = (s * (c - (h.rolling(20).max().shift() if s > 0 else l.rolling(20).min().shift())) > 0) & (volx >= 1.2)
@@ -104,15 +105,15 @@ def features(df: pd.DataFrame, nifty: pd.DataFrame) -> dict[int, pd.DataFrame]:
         pull = touch & (s * (c - (h.shift() if s > 0 else l.shift())) > 0) & (rsi.between(40, 65) if s > 0 else rsi.between(35, 60))
         d["v_breakout"] = base & brk
         d["v_pullback"] = base & pull
-        d["v_bo_mkt"] = base & brk & (mkt == s)
+        d["v_bo_mkt"] = base & brk & ((mkt == s) if not commodity else True)
         for k in g:
             d["g_" + k] = g[k]
         d["mkt"] = mkt == s
-        pts = dict(trend=25 * ((adx - 20) / 20).clip(0, 1), strength=25 * (s * rel / 0.3).clip(0, 1),
+        pts = dict(trend=25 * ((adx - 20) / 20).clip(0, 1), strength=25 * (s * rel / 0.3).clip(0, 1) * (not commodity),
                    volume=15 * ((volx - 0.8) / 1.2).clip(0, 1),
                    stretch=15 * (1 - (c - e20).abs() / (3 * atr)).clip(0, 1),            # less extended is better
                    momentum=10 * (((rsi - 50) / 20) if s > 0 else ((50 - rsi) / 20)).clip(0, 1),
-                   market=10 * (mkt == s).astype(float))
+                   market=10 * (mkt == s).astype(float) * (not commodity))
         for k, x in pts.items():
             d["s_" + k] = x
         d["score"] = sum(pts.values()).round(1)
@@ -279,7 +280,7 @@ def _due(now: dt.datetime) -> bool:
 def _run():
     _state.update(busy=True, force=False, error=None)
     try:
-        with data.HEAVY:
+        with data.HEAVY, data.background():
             res = run(lambda a, b, msg="": _state.update(progress=(a, b, msg)))
         _state["result"] = res
         CACHE.mkdir(exist_ok=True)
@@ -297,7 +298,7 @@ def _run():
 
 def _loop():
     while True:
-        if _due(dt.datetime.now()) and (_state["result"] is None or _state["force"] or data.LIMIT.budget_ok(0.7)):
+        if _due(dt.datetime.now()) and not data.sync_pending() and (_state["result"] is None or _state["force"] or data.LIMIT.budget_ok(0.7)):
             _run()
         time.sleep(30)
 

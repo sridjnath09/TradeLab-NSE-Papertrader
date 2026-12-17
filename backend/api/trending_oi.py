@@ -431,9 +431,10 @@ def check_breakouts(now: dt.datetime | None = None, notify=None) -> list[str]:
 
 
 def _warm():
-    """At start-up: load the default views (nearest expiry, ±7 strikes) so the first open of the page is instant."""
-    from scanner import universe
-    for sym in list(universe.SHOWN_INDICES) + ["CRUDEOIL", "NATURALGAS"]:
+    """At start-up: load the default view (Nifty, nearest expiry, ±7 strikes) so the first open of the page is quick.
+    Only Nifty: the other indices and Crude / Natgas are kept warm by the breakout watcher during their market hours,
+    and warming all five at start-up cost ~300 API calls just when the day's scans need the budget most."""
+    for sym in ["NIFTY 50"]:
         try:
             _inputs(sym, None, None, 7)
         except Exception as e:
@@ -442,6 +443,7 @@ def _warm():
 
 def _watch_loop():
     import time
+    data._mark(True)                                 # alerts + start-up warm-up are background work
     _warm()
     while True:
         try:

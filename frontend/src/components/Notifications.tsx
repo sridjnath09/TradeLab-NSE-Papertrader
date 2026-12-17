@@ -70,7 +70,7 @@ export function NotificationBell() {
           {badge > 9 ? "9+" : badge}</span>}
       </button>
       {open && (
-        <div className="fixed inset-x-2 top-14 z-50 flex max-h-[75vh] flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-pop sm:absolute sm:inset-x-auto sm:right-0 sm:top-11 sm:w-[390px]">
+        <div className="app-tokens text-ink fixed inset-x-2 top-[calc(3.5rem+env(safe-area-inset-top))] z-50 flex max-h-[75vh] flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-pop sm:absolute sm:inset-x-auto sm:right-0 sm:top-11 sm:w-[390px]">
           <div className="flex items-center justify-between px-4 pb-2 pt-3">
             <span className="text-lg font-bold">Notifications</span>
             <button className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-accent hover:bg-raised disabled:text-faint disabled:hover:bg-transparent"

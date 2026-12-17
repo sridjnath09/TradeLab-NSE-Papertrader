@@ -13,6 +13,8 @@ import { OIChangeView } from "./OIChangeView";
 import { TrendingOIView } from "./TrendingOIView";
 import { SwingView } from "./SwingView";
 import { FuturesView } from "./FuturesView";
+import { OptionIdeasView } from "./OptionIdeasView";
+import { McxOptionsView } from "./McxOptionsView";
 
 const LABEL: Record<string, string> = { top: "Top ideas", screener: "Screener", trendoi: "Trending OI", options: "Option chain", oichange: "OI change" };
 // Kept deliberately small (the app runs on a small cloud box): each market shows only what is used.
@@ -23,8 +25,9 @@ const TABS: Record<Seg, [string, string[]][]> = {
 };
 const MARKETS: [Seg, string, typeof Landmark][] = [["Index", "Indices", Landmark], ["Stock", "Stocks", Building2], ["Commodity", "MCX", Flame]];
 const TOOL_TABS: Record<string, () => JSX.Element> = { options: OptionsView, oichange: OIChangeView, trendoi: TrendingOIView };
-type Mode = "positional" | "swing" | "intraday" | "futures";
-const MODES: [Mode, string][] = [["positional", "Positional"], ["swing", "Swing"], ["intraday", "Intraday"], ["futures", "Futures"]];
+type Mode = "positional" | "swing" | "intraday" | "futures" | "options";
+const MODES: [Mode, string][] = [["positional", "Positional"], ["swing", "Swing"], ["intraday", "Intraday"], ["futures", "Futures"], ["options", "Options"]];
+const SEG_MODES: Partial<Record<Seg, Mode[]>> = { Stock: MODES.map(([k]) => k), Commodity: ["positional", "options"] };
 const LEGACY: Record<string, Mode> = { swing: "swing", futpicks: "futures" };           // old tabs (and notification links)
 const savedMode = (): Mode => { try { const m = localStorage.getItem("ideasMode"); return MODES.some(([k]) => k === m) ? (m as Mode) : "positional"; } catch { return "positional"; } };
 const FOCUS = ["NIFTY 50", "SENSEX", "BANK NIFTY"];
@@ -37,7 +40,8 @@ export function Scanner() {
   const legacy = seg === "Stock" ? LEGACY[tab] : undefined;
   useEffect(() => { if (legacy) { setMode(legacy); setTab("top"); } }, [legacy]);   // eslint-disable-line react-hooks/exhaustive-deps
   const view = legacy ? "top" : allowed.includes(tab) ? tab : allowed[0];
-  const ownData = view === "top" && seg === "Stock" && (mode === "swing" || mode === "futures");   // these load their own data
+  const segMode: Mode = SEG_MODES[seg]?.includes(mode) ? mode : "positional";          // a mode the market doesn't have -> its default
+  const ownData = view === "top" && segMode !== "positional" && segMode !== "intraday";    // these load their own data
   const needScan = !TOOL_TABS[view] && !ownData && !(view === "top" && seg === "Index");   // Index cards load /api/focus
   const { data, isLoading } = useScan(seg, needScan);
   const qc = useQueryClient();
@@ -91,7 +95,7 @@ export function Scanner() {
         </div>
 
         {Tool ? <Tool />
-          : view === "top" ? <TopIdeas rows={rows} seg={seg} mode={mode} setMode={setMode} loading={needScan && (isLoading || data?.status === "loading")} />
+          : view === "top" ? <TopIdeas rows={rows} seg={seg} mode={segMode} setMode={setMode} loading={needScan && (isLoading || data?.status === "loading")} />
           : isLoading || data?.status === "loading" ? <Loading seg={seg} />
           : <Screener rows={rows} seg={seg} />}
         <p className="text-[10px] leading-relaxed text-faint">
@@ -152,7 +156,10 @@ const MODE_NOTE: Record<Mode, string> = {
   swing: "Five swing picks a day from fixed rules, with entry, stop, targets, odds and the track record.",
   intraday: "F&O stocks ranked on today's action: 15m / 1h / 5m trend, VWAP, opening range, volume vs normal, daily trend.",
   futures: "Long and short stock-futures picks with contract, lot risk and margin (fetched only for the picks shown).",
+  options: "The same stock signals as option buys (call for long, put for short): strike, premium plan, cost per lot (chains fetched only for these).",
 };
+
+const MCX_NOTE = "Crude oil and Natural gas option buys on the futures signal: strike, premium plan, cost per lot (chains fetched only here).";
 
 function TopIdeas({ rows, seg, mode, setMode, loading }: { rows: ScanRow[]; seg: Seg; mode: Mode; setMode: (m: Mode) => void; loading: boolean }) {
   const [minTo, setMinTo] = useState(10);
@@ -177,15 +184,15 @@ function TopIdeas({ rows, seg, mode, setMode, loading }: { rows: ScanRow[]; seg:
     <div className="space-y-4">
       {seg === "Index" && <><SectionHead title="Nifty 50 · Sensex · Bank Nifty" /><FocusCards /></>}
       {seg !== "Index" && <>
-      {stock && <div className="flex flex-wrap items-center gap-3">
-        <div className="seg w-full max-w-md">
-          {MODES.map(([k, lab]) => <button key={k} data-on={mode === k} onClick={() => setMode(k)}>{lab}</button>)}
+      {SEG_MODES[seg] && <div className="flex flex-wrap items-center gap-3">
+        <div className={clsx("seg w-full", stock ? "max-w-xl" : "max-w-xs")}>
+          {MODES.filter(([k]) => SEG_MODES[seg]!.includes(k)).map(([k, lab]) => <button key={k} data-on={mode === k} onClick={() => setMode(k)}>{lab}</button>)}
         </div>
-        <span className="text-xs text-muted">{MODE_NOTE[mode]}
+        <span className="text-xs text-muted">{stock ? MODE_NOTE[mode] : mode === "options" ? MCX_NOTE : "Daily and weekly trend and setups, ranked."}
           {intra && idata?.asof ? ` Updated ${new Date(idata.asof * 1000).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}, after each 15-minute bar.` : ""}
           {intra && idata?.rows?.[0] && idata.rows[0].session !== new Date().toLocaleDateString("en-CA") ? ` From the ${idata.rows[0].session} session (market closed).` : ""}</span>
       </div>}
-      {stock && mode === "swing" ? <SwingView /> : stock && mode === "futures" ? <FuturesView />
+      {stock && mode === "swing" ? <SwingView /> : stock && mode === "futures" ? <FuturesView /> : stock && mode === "options" ? <OptionIdeasView /> : seg === "Commodity" && mode === "options" ? <McxOptionsView />
         : loading ? <Loading seg={seg} />
         : intra && !merged ? <div className="card flex items-center justify-center gap-2 px-4 py-12 text-sm text-muted"><Loader2 size={16} className="animate-spin" />
         Scoring F&O stocks on today's intraday charts{idata?.progress?.[1] ? ` (${idata.progress[0]}/${idata.progress[1]})` : ""}…</div> : <>

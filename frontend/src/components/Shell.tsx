@@ -45,7 +45,7 @@ export function Shell({ onLogout }: { onLogout: () => void }) {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="z-20 flex h-14 shrink-0 items-center gap-3 border-b border-line bg-surface px-3 lg:px-4">
+      <header className="hdr-parchment z-20 box-content flex h-14 shrink-0 items-center pt-[env(safe-area-inset-top)] gap-3 border-b border-line bg-surface text-ink px-3 lg:px-4">
         <div className="flex shrink-0 items-center gap-2 pr-1">
           <img src="/icon.svg" className="h-7 w-7" alt="" />
           <span className="hidden text-[15px] font-bold tracking-tight sm:block">TradeLab</span>

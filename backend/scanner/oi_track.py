@@ -104,6 +104,8 @@ def _market_open(key: str) -> bool:
 
 
 def _loop():
+    from scanner import data
+    data._mark(True)                                   # snapshots are background work
     while True:
         try:
             now = time.time()

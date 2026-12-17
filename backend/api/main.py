@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 
 import engine
 import market
-from api import ai_review, futures_live, review, swing_track, upstox_link
+from api import ai_review, futures_live, mcx_options, options_ideas, review, swing_track, upstox_link
 from api import adjust, analysis, auth, ideas, instruments as ins, live, scanner_api, strategy, trading, trending_oi
 from scanner import data, entries, futures, swing
 
@@ -448,6 +448,31 @@ def futures_picks(force: bool = False):
         out["candidates"] = len(res["picks"])
     return dict(status="ready" if res else "loading", busy=st["busy"], progress=list(st["progress"]), error=st["error"],
                 result=None if out is None else entries._clean(out))
+
+
+@app.get("/api/options-ideas", dependencies=[Depends(require)])
+def option_ideas(force: bool = False):
+    """Stock option-buy ideas from the futures engine's signals; chains are fetched only here, for the top few."""
+    st = futures.state(force)
+    res = st["result"]
+    out = None
+    if res:
+        try:
+            out = options_ideas.picks(res["asof"])
+        except Exception as e:
+            logging.getLogger("options").warning("option ideas: %s", e)
+            out = dict(rows=[], error=f"Option chains unavailable right now ({type(e).__name__}). Try again in a minute.")
+        out = {**out, **{k: res[k] for k in ("asof", "signal_date", "universe", "chosen", "variants", "split", "history_from", "plan", "rules", "market")}}
+    return dict(status="ready" if res else "loading", busy=st["busy"], progress=list(st["progress"]), error=st["error"],
+                result=None if out is None else entries._clean(out))
+
+
+@app.get("/api/mcx-options", dependencies=[Depends(require)])
+def mcx_option_ideas(force: bool = False):
+    """Crude oil / Natural gas option-buy ideas (signals on their futures; chains fetched only here, cached 5 min)."""
+    if force:
+        mcx_options.ideas.cache_clear()
+    return entries._clean(_bad(mcx_options.ideas))
 
 
 @app.get("/api/futures/history", dependencies=[Depends(require)])

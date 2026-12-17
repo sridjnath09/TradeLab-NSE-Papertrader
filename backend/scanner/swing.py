@@ -85,7 +85,7 @@ def _long_history(keys: list[str], progress=None) -> dict[str, pd.DataFrame]:
     need = [k for k in keys if k not in old]
     if need:
         done = 0
-        with cf.ThreadPoolExecutor(6) as ex:
+        with data.pool(6) as ex:
             futs = {ex.submit(data._hist_daily, k, HIST_DAYS): k for k in need}
             for fu in cf.as_completed(futs):
                 k = futs[fu]
@@ -397,7 +397,7 @@ def _due(now: dt.datetime) -> bool:
 def _run():
     _state.update(busy=True, force=False, error=None)
     try:
-        with data.HEAVY:                                     # one big scan at a time (memory)
+        with data.HEAVY, data.background():                  # one big scan at a time (memory); pages first
             res = run(lambda a, b, msg="": _state.update(progress=(a, b, msg)))
         _state["result"] = res
         CACHE.mkdir(exist_ok=True)
@@ -420,7 +420,7 @@ def _run():
 
 def _loop():
     while True:
-        if _due(dt.datetime.now()) and (_state["result"] is None or _state["force"] or data.LIMIT.budget_ok(0.7)):
+        if _due(dt.datetime.now()) and not data.sync_pending() and (_state["result"] is None or _state["force"] or data.LIMIT.budget_ok(0.7)):
             _run()
         time.sleep(30)
 

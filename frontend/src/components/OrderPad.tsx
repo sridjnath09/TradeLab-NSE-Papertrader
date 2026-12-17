@@ -4,7 +4,7 @@ import { AlertTriangle, Loader2, X } from "lucide-react";
 import clsx from "clsx";
 import { api } from "../lib/api";
 import { useLive, useQuote } from "../lib/live";
-import { useIsMobile, useUI } from "../lib/ui";
+import { type PadReq, useIsMobile, useUI } from "../lib/ui";
 import type { Chain, Order, PadData, Plan } from "../lib/types";
 import { Price } from "./Price";
 import { inr, pct, px, tone } from "../lib/format";
@@ -29,14 +29,14 @@ export function OrderPad() {
       <div onClick={(e) => e.stopPropagation()}
         className={clsx("flex flex-col bg-surface shadow-pop",
           mobile ? "absolute inset-x-0 bottom-0 max-h-[92vh] rounded-t-2xl animate-rise pb-safe" : "h-full w-[440px] border-l border-line animate-slideIn")}>
-        <PadBody key={`${pad.symbol}-${pad.side}-${pad.contract ?? ""}`} symbol={pad.symbol} initialSide={pad.side} initialKind={pad.kind} contract={pad.contract} plan={pad.plan} product={pad.product} onClose={closePad} />
+        <PadBody key={`${pad.symbol}-${pad.side}-${pad.contract ?? ""}`} symbol={pad.symbol} initialSide={pad.side} initialKind={pad.kind} contract={pad.contract} plan={pad.plan} product={pad.product} option={pad.option} onClose={closePad} />
       </div>
     </div>
   );
 }
 
-function PadBody({ symbol, initialSide, initialKind, contract, plan, product, onClose }: { symbol: string; initialSide: "BUY" | "SELL"; initialKind?: Kind;
-  contract?: string; plan?: Plan | null; product?: string; onClose: () => void }) {
+function PadBody({ symbol, initialSide, initialKind, contract, plan, product, option, onClose }: { symbol: string; initialSide: "BUY" | "SELL"; initialKind?: Kind;
+  contract?: string; plan?: Plan | null; product?: string; option?: PadReq["option"]; onClose: () => void }) {
   const qc = useQueryClient();
   const toast = useUI((s) => s.toast);
   const { data: padData, error } = useQuery({ queryKey: ["pad", symbol], queryFn: () => api.get<PadData>(`/api/orderpad?symbol=${encodeURIComponent(symbol)}`) });
@@ -98,13 +98,14 @@ function PadBody({ symbol, initialSide, initialKind, contract, plan, product, on
               {!pad.can_trade && <Notice>{pad.closed_msg}</Notice>}
               {pad.plan && (
                 <div className={clsx("mb-4 rounded-lg px-3 py-2 text-xs", planOk ? "bg-accent/10 text-accent" : "bg-raised text-muted")}>
-                  {planOk ? `Stop-loss and target pre-filled from ${plan ? "this pick's" : "the scanner's daily"} plan.`
+                  {option && k === "OPT" ? "Expiry, strike, stop-loss and target pre-filled from this option idea."
+                    : planOk ? `Stop-loss and target pre-filled from ${plan ? "this pick's" : "the scanner's daily"} plan.`
                     : "The scanner's daily plan points the other way, so stop/target use defaults."}
                 </div>
               )}
               {k === "EQ" && <EquityForm pad={pad} side={side} planOk={planOk} submit={place.mutate} busy={place.isPending} ltp={q?.ltp} />}
               {k === "FUT" && <FuturesForm pad={pad} side={side} planOk={planOk} submit={place.mutate} busy={place.isPending} contract={contract} product={product} />}
-              {k === "OPT" && <OptionsForm pad={pad} side={side} submit={place.mutate} busy={place.isPending} />}
+              {k === "OPT" && <OptionsForm pad={pad} side={side} submit={place.mutate} busy={place.isPending} preset={option} product={product} />}
             </>}
       </div>
     </>
@@ -216,17 +217,17 @@ function FuturesForm({ pad, side, planOk, submit, busy, contract, product: produ
   );
 }
 
-function OptionsForm({ pad, side, submit, busy }: FormProps) {
-  const [exp, setExp] = useState(pad.expiries[0]);
+function OptionsForm({ pad, side, submit, busy, preset, product: product0 }: FormProps & { preset?: PadReq["option"]; product?: string }) {
+  const [exp, setExp] = useState(preset && pad.expiries.includes(preset.expiry) ? preset.expiry : pad.expiries[0]);
   const [opt, setOpt] = useState<"CE" | "PE">(side === "BUY" ? "CE" : "PE");
   useEffect(() => setOpt(side === "BUY" ? "CE" : "PE"), [side]);
   const { data: ch, isLoading } = useQuery({ queryKey: ["chain", pad.option_key, exp], enabled: !!exp, refetchInterval: 5000,
     queryFn: () => api.get<Chain>(`/api/chain?key=${encodeURIComponent(pad.option_key)}&expiry=${exp}`) });
-  const [strike, setStrike] = useState<number | null>(null);
+  const [strike, setStrike] = useState<number | null>(preset?.strike ?? null);
   const [lots, setLots] = useState(1);
-  const [product, setProduct] = useState("MIS");
-  const [slPct, setSlPct] = useState(30);
-  const [tgPct, setTgPct] = useState(60);
+  const [product, setProduct] = useState(product0 ?? "MIS");
+  const [slPct, setSlPct] = useState(preset?.slPct ?? 30);
+  const [tgPct, setTgPct] = useState(preset?.tgPct ?? 60);
   const near = useMemo(() => (ch && ch.atm != null ? ch.rows.slice(Math.max(0, ch.atm - 6), ch.atm + 7) : []), [ch]);
   const atmStrike = ch && ch.atm != null ? ch.rows[ch.atm].strike : null;
   const k = strike ?? atmStrike;

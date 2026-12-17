@@ -8,6 +8,7 @@ Upstox limits (standard APIs): 50/s, 500/min, 2000/30 min - the limiter stays un
 from __future__ import annotations
 
 import collections
+import contextlib
 import concurrent.futures as cf
 import datetime as dt
 import logging
@@ -30,7 +31,7 @@ COLS = ["ts", "open", "high", "low", "close", "volume", "oi"]
 class Limiter:
     """Client-side limits kept well below Upstox's (50/s, 500/min, 2000/30 min per account), leaving room for the
     paper-trader page and anything else using the same account."""
-    def __init__(self, rules=((1, 10), (60, 300), (1800, 1200))):
+    def __init__(self, rules=((1, 15), (60, 400), (1800, 1600))):   # >=20% under Upstox's 50/s, 500/min, 2000/30 min
         self.rules, self.hits, self.lock = rules, collections.deque(), threading.Lock()
 
     def used(self, window: float) -> int:
@@ -42,7 +43,9 @@ class Limiter:
         """False when optional fetches should wait (usage above `frac` of the per-minute or 30-minute cap)."""
         return all(self.used(w) < frac * cap for w, cap in self.rules[1:]) and time.time() >= throttled_until
 
-    def wait(self):
+    BG_SHARE = 0.7                                   # background jobs may use 70% of each cap; 30% is kept for pages
+
+    def wait(self, background: bool = False):
         while True:
             with self.lock:
                 now = time.time()
@@ -50,6 +53,7 @@ class Limiter:
                     self.hits.popleft()
                 sleep = 0.0
                 for window, cap in self.rules:
+                    cap = max(1, int(cap * self.BG_SHARE)) if background else cap
                     inside = [t for t in self.hits if now - t < window] if window < self.rules[-1][0] else self.hits
                     if len(inside) >= cap:
                         sleep = max(sleep, window - (now - inside[0]) + 0.01)
@@ -61,6 +65,32 @@ class Limiter:
 
 log = logging.getLogger("data")
 LIMIT = Limiter()
+_local = threading.local()
+
+
+@contextlib.contextmanager
+def background():
+    """Mark the calls made in this thread as background work (scans, replays, the daily top-up): they leave part of
+    the API budget free so a page's own requests are never stuck behind them."""
+    prev = getattr(_local, "bg", False)
+    _local.bg = True
+    try:
+        yield
+    finally:
+        _local.bg = prev
+
+
+def is_background() -> bool:
+    return getattr(_local, "bg", False)
+
+
+def _mark(flag: bool):
+    _local.bg = flag
+
+
+def pool(n: int) -> cf.ThreadPoolExecutor:
+    """A thread pool whose workers inherit the caller's background mark."""
+    return cf.ThreadPoolExecutor(n, initializer=_mark, initargs=(is_background(),))
 throttled_until = 0.0          # set when Upstox says "too many requests"; the UI shows it
 _client = None
 
@@ -87,7 +117,7 @@ def _call(fn, *a, **kw):
     for attempt in range(4):
         if time.time() < throttled_until:
             raise Throttled(f"Upstox rate limit - retry after {dt.datetime.fromtimestamp(throttled_until):%H:%M:%S}")
-        LIMIT.wait()
+        LIMIT.wait(is_background())
         try:
             return fn(*a, **kw)
         except ApiException as e:
@@ -191,6 +221,108 @@ def _append(df: pd.DataFrame, bars: list[tuple], before: dt.date) -> pd.DataFram
     return pd.concat([df, add]).sort_index()
 
 
+def _recent_or_none(k: str) -> pd.DataFrame | None:
+    try:
+        return _hist_daily(k, days=30)
+    except Exception:                                    # throttled / not found: tried again tomorrow
+        return None
+
+
+def _last_sessions(data: dict, today: dt.date) -> dict:
+    """The last completed session per exchange, from one reference history each (Nifty for NSE/BSE, the most recent
+    MCX contract in the store for MCX). Needed because the bulk quote no longer carries the previous day's candle."""
+    out = {}
+    mcx = max((k for k in data if k.startswith("MCX_FO") and len(data[k])), key=lambda k: data[k].index[-1], default=None)
+    for ex, key in (("NSE", "NSE_INDEX|Nifty 50"), ("MCX", mcx)):
+        if not key:
+            continue
+        try:
+            h = _hist_daily(key, days=10)
+            done = [d for d in h.index.date if d < today]
+            if done:
+                out[ex] = max(done)
+        except Exception:
+            pass
+    return out
+
+
+_sync = dict(thread=None, retry_at=0.0)
+
+
+def _ensure_sync(today: dt.date):
+    """Start the day's top-up once (call with _daily_lock held or after loading the store)."""
+    if _daily_mem.get("synced") == today or not _daily_mem.get("data") or time.time() < _sync["retry_at"]:
+        return
+    t = _sync["thread"]
+    if t is None or not t.is_alive():
+        _sync["thread"] = threading.Thread(target=_sync_daily, args=(today,), name="daily-sync", daemon=True)
+        _sync["thread"].start()
+
+
+def sync_pending() -> bool:
+    """True while today's top-up hasn't finished (the heavy daily-chart jobs wait for it rather than compute twice).
+    False again after a failure, so a bad API day never blocks them for long (retried 10 minutes later)."""
+    today = dt.date.today()
+    with _daily_lock:
+        if not _daily_mem:
+            _daily_mem.update(_load_store())
+        _ensure_sync(today)
+    return _daily_mem.get("synced") != today and time.time() >= _sync["retry_at"]
+
+
+def _sync_daily(today: dt.date):
+    """New day: append the last completed sessions to every stored instrument, without holding the store lock while
+    downloading (pages keep reading yesterday's history meanwhile), then ask the daily-chart jobs to recompute.
+    Upstox's bulk quote stopped sending the previous day's candle (Dec 2026), so most days this is one history call
+    per instrument (~540, ~2 minutes inside the background share of the rate limit)."""
+    with background():
+        try:
+            with _daily_lock:
+                snap = dict(_daily_mem["data"])
+            bars = _bulk_daily_bars(list(snap))
+            upd = {k: _append(snap[k], b, before=today) for k, b in bars.items() if k in snap}
+            cur = {**snap, **upd}
+            done_days = [d for b in bars.values() for d, *_ in b if d < today]
+            refs = _last_sessions(cur, today) if not done_days else {"NSE": max(done_days), "MCX": max(done_days)}
+            exch = lambda k: "MCX" if k.startswith("MCX") else "NSE"
+            gaps = [k for k, df in cur.items() if refs.get(exch(k)) and len(df)
+                    and refs[exch(k)] - dt.timedelta(days=10) <= df.index[-1].date() < refs[exch(k)]]
+            # behind the last session, but not by more than 10 days (older = expired / delisted: not re-asked daily).
+            # Not filtered on the bulk quote: before the open (and around midnight) it returns nothing at all
+            with pool(8) as ex:
+                for k, recent in zip(gaps, ex.map(_recent_or_none, gaps)):
+                    if recent is not None and len(recent):
+                        recent = recent[recent.index.date < today]            # completed sessions only
+                        if len(recent):
+                            upd[k] = pd.concat([cur[k][cur[k].index < recent.index[0]], recent])
+            left = [k for k in gaps if upd.get(k) is None or upd[k].index[-1].date() < refs[exch(k)]]
+            with _daily_lock:
+                _daily_mem["data"].update(upd)
+                if not refs or len(left) > 0.05 * max(1, len(gaps)):  # mostly failed (or no reference): try again later
+                    _sync["retry_at"] = time.time() + 600
+                else:
+                    _daily_mem["synced"] = today
+                _save_store(_daily_mem)
+            log.info("daily store: %d topped up to %s, %d still behind", len(gaps) - len(left), refs, len(left))
+            if _daily_mem.get("synced") != today:
+                return
+        except Exception as e:
+            _sync["retry_at"] = time.time() + 600
+            log.warning("daily store top-up failed (%s): using stored history, retry in 10 minutes", e)
+            return
+    _after_sync()
+
+
+def _after_sync():
+    """Fresh daily history: the daily-chart results recompute once (each job runs on its own thread)."""
+    try:
+        from scanner import bg, entries, futures, swing
+        swing._state["force"] = futures._state["force"] = entries._state["force"] = True
+        bg._state["force"].update(bg._state["want"])
+    except Exception as e:
+        log.debug("after sync: %s", e)
+
+
 def daily(keys: list[str], progress=None) -> dict[str, pd.DataFrame]:
     """key -> daily OHLCV(+OI) up to the last completed session (today's live bar is added by `with_today`)."""
     today = dt.date.today()
@@ -201,7 +333,7 @@ def daily(keys: list[str], progress=None) -> dict[str, pd.DataFrame]:
         missing = [k for k in dict.fromkeys(keys) if k not in data]
         if missing:                                              # first time we see these instruments
             done = 0
-            with cf.ThreadPoolExecutor(8) as ex:
+            with pool(8) as ex:
                 futs = {ex.submit(_hist_daily, k): k for k in missing}
                 for fu in cf.as_completed(futs):
                     k = futs[fu]
@@ -217,29 +349,7 @@ def daily(keys: list[str], progress=None) -> dict[str, pd.DataFrame]:
                     if done % 100 == 0:
                         _save_store(_daily_mem)                  # a restart never re-downloads what we have
             _save_store(_daily_mem)
-        if _daily_mem.get("synced") != today and data:          # new day: bulk-append the last completed candles
-            try:
-                bars = _bulk_daily_bars(list(data))
-            except Throttled:
-                bars = None
-            if bars is not None:
-                for k, b in bars.items():
-                    if k in data:
-                        data[k] = _append(data[k], b, before=today)
-                done_days = [d for b in bars.values() for d, *_ in b if d < today]
-                ref = max(done_days) if done_days else None      # the last completed session
-                gaps = [k for k, df in data.items() if ref and len(df) and df.index[-1].date() < ref
-                        and k in bars and bars[k]]               # live instruments that still miss a session
-                for k in gaps[:150]:                             # rare; capped so one day can't burn the budget
-                    try:
-                        recent = _hist_daily(k, days=30)
-                        data[k] = pd.concat([data[k][data[k].index < recent.index[0]], recent]) if len(recent) else data[k]
-                    except Throttled:
-                        break
-                    except Exception:
-                        pass
-                _daily_mem["synced"] = today
-                _save_store(_daily_mem)
+        _ensure_sync(today)                                     # new day: topped up in the background
         out = {k: data[k] for k in keys if k in data}
     from scanner import mcx                                  # MCX: continuous front-month history (like "1!")
     return {k: (mcx.stitch(k, v) if k.startswith("MCX_FO") else v) for k, v in out.items()}
@@ -424,7 +534,7 @@ def intraday(key: str, minutes: int = 5, days: int = 30, ttl: float = 60) -> pd.
 
 def intraday_many(keys: list[str], minutes: int = 5, days: int = 30, ttl: float = 240) -> dict[str, pd.DataFrame]:
     out = {}
-    with cf.ThreadPoolExecutor(10) as ex:
+    with pool(10) as ex:
         futs = {ex.submit(intraday, k, minutes, days, ttl): k for k in dict.fromkeys(keys)}
         for fu in cf.as_completed(futs):
             try:

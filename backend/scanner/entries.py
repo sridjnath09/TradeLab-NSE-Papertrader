@@ -38,16 +38,23 @@ def _trend(d: pd.DataFrame | None) -> int:
     return 1 if r.close > r.ema20 and r.st_dir == 1 else -1 if r.close < r.ema20 and r.st_dir == -1 else 0
 
 
-def _scan(progress) -> tuple[list[dict], int]:
+def _download(progress) -> tuple[pd.DataFrame, dict]:
+    """The slow, network-bound part (~25 MB of candles): done OUTSIDE data.HEAVY so other jobs aren't held up by it."""
     uni = build()
     uni = uni[(uni.segment == "Stock") & uni.fno].reset_index(drop=True)
     keys = list(uni.key)
-    hist = data.daily(keys)
-    q = data.quotes(keys)
     m5: dict = {}
     for i in range(0, len(keys), 25):                        # chunks, so the page can show progress
         m5.update(data.intraday_many(keys[i:i + 25], 5, 30, ttl=60))
         progress(min(i + 25, len(keys)), len(keys))
+    return uni, m5
+
+
+def _scan(progress, got: tuple | None = None) -> tuple[list[dict], int]:
+    uni, m5 = got or _download(progress)
+    keys = list(uni.key)
+    hist = data.daily(keys)
+    q = data.quotes(keys)
     now = dt.datetime.now()
     ideas = []
     for u in uni.itertuples():
@@ -134,8 +141,11 @@ def _run():
     def progress(done, total):
         _state["done"], _state["total"] = done, total
     try:
-        with data.HEAVY:                                     # one big scan at a time (memory)
-            ideas, n = _scan(progress)
+        with data.background():                              # pages first on the API budget
+            got = _download(progress)
+            with data.HEAVY:                                 # one big computation at a time (memory)
+                ideas, n = _scan(progress, got)
+            del got
         _state.update(ideas=ideas, universe=n, asof=time.time())
         _save()
     except Exception as e:
@@ -148,7 +158,7 @@ def _run():
 def _loop():
     while True:
         now = dt.datetime.now()
-        if (time.time() - _state["want"] <= IDLE or _auto(now)) and _due(now) and \
+        if (time.time() - _state["want"] <= IDLE or _auto(now)) and _due(now) and not data.sync_pending() and \
                 (_state["ideas"] is None or _state["force"] or data.LIMIT.budget_ok(0.6)):
             _run()
         time.sleep(5)
