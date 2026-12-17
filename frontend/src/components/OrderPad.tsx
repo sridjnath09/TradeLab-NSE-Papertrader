@@ -29,14 +29,14 @@ export function OrderPad() {
       <div onClick={(e) => e.stopPropagation()}
         className={clsx("flex flex-col bg-surface shadow-pop",
           mobile ? "absolute inset-x-0 bottom-0 max-h-[92vh] rounded-t-2xl animate-rise pb-safe" : "h-full w-[440px] border-l border-line animate-slideIn")}>
-        <PadBody key={`${pad.symbol}-${pad.side}-${pad.contract ?? ""}`} symbol={pad.symbol} initialSide={pad.side} initialKind={pad.kind} contract={pad.contract} plan={pad.plan} product={pad.product} option={pad.option} onClose={closePad} />
+        <PadBody key={`${pad.symbol}-${pad.side}-${pad.contract ?? ""}`} symbol={pad.symbol} initialSide={pad.side} initialKind={pad.kind} contract={pad.contract} plan={pad.plan} product={pad.product} option={pad.option} planOn={pad.planOn} onClose={closePad} />
       </div>
     </div>
   );
 }
 
-function PadBody({ symbol, initialSide, initialKind, contract, plan, product, option, onClose }: { symbol: string; initialSide: "BUY" | "SELL"; initialKind?: Kind;
-  contract?: string; plan?: Plan | null; product?: string; option?: PadReq["option"]; onClose: () => void }) {
+function PadBody({ symbol, initialSide, initialKind, contract, plan, product, option, planOn, onClose }: { symbol: string; initialSide: "BUY" | "SELL"; initialKind?: Kind;
+  contract?: string; plan?: Plan | null; product?: string; option?: PadReq["option"]; planOn?: PadReq["planOn"]; onClose: () => void }) {
   const qc = useQueryClient();
   const toast = useUI((s) => s.toast);
   const { data: padData, error } = useQuery({ queryKey: ["pad", symbol], queryFn: () => api.get<PadData>(`/api/orderpad?symbol=${encodeURIComponent(symbol)}`) });
@@ -104,7 +104,7 @@ function PadBody({ symbol, initialSide, initialKind, contract, plan, product, op
                 </div>
               )}
               {k === "EQ" && <EquityForm pad={pad} side={side} planOk={planOk} submit={place.mutate} busy={place.isPending} ltp={q?.ltp} />}
-              {k === "FUT" && <FuturesForm pad={pad} side={side} planOk={planOk} submit={place.mutate} busy={place.isPending} contract={contract} product={product} />}
+              {k === "FUT" && <FuturesForm pad={pad} side={side} planOk={planOk} submit={place.mutate} busy={place.isPending} contract={contract} product={product} planOn={planOn} />}
               {k === "OPT" && <OptionsForm pad={pad} side={side} submit={place.mutate} busy={place.isPending} preset={option} product={product} />}
             </>}
       </div>
@@ -133,16 +133,14 @@ function EquityForm({ pad, side, planOk, submit, busy, ltp }: FormProps & { plan
         <Field label="Product"><Seg value={product} options={["CNC", "MIS"]} onChange={setProduct} names={PRODUCT} /></Field>
       </div>
       <OrderTypeRow otype={otype} setOtype={setOtype} limit={limit} setLimit={setLimit} />
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Stop-loss price"><NumInput value={sl} onChange={setSl} step={0.05} /></Field>
-        <Field label="Target price"><NumInput value={tg} onChange={setTg} step={0.05} /></Field>
-      </div>
+      <Levels d={1} entry={entry} sl={sl} tg={tg} setSl={setSl} setTg={setTg} step={0.05}
+        targets={planOk ? pad.plan!.targets.slice(0, 2) : undefined} />
       <Summary rows={[
         ["Order value", inr(qty * entry)],
         ["Risk at stop-loss", sl ? inr(-(entry - sl) * qty) : "—", "text-down"],
         ["Reward at target", tg ? inr((tg - entry) * qty) : "—", "text-up"],
       ]} />
-      <Submit side="BUY" busy={busy} disabled={!pad.can_trade} onClick={() => submit({ kind: "EQ", symbol: pad.symbol, side: "BUY", qty, product,
+      <Submit side="BUY" busy={busy} disabled={!pad.can_trade || !levelsOk(1, entry, sl, tg)} onClick={() => submit({ kind: "EQ", symbol: pad.symbol, side: "BUY", qty, product,
         order_type: otype, limit_price: otype === "LIMIT" ? limit : null, sl: sl || null, target: tg || null })}>
         Buy {qty} × {pad.symbol} · {PRODUCT[product]}
       </Submit>
@@ -150,7 +148,8 @@ function EquityForm({ pad, side, planOk, submit, busy, ltp }: FormProps & { plan
   );
 }
 
-function FuturesForm({ pad, side, planOk, submit, busy, contract, product: product0 }: FormProps & { planOk: boolean; contract?: string; product?: string }) {
+function FuturesForm({ pad, side, planOk, submit, busy, contract, product: product0, planOn }: FormProps & { planOk: boolean; contract?: string; product?: string;
+  planOn?: "underlying" | "contract" }) {
   const [ci, setCi] = useState(() => Math.max(0, pad.futures.findIndex((c) => c.key === contract)));
   const con = pad.futures[ci];
   useLive([con?.key]);
@@ -161,12 +160,17 @@ function FuturesForm({ pad, side, planOk, submit, busy, contract, product: produ
   const [product, setProduct] = useState(product0 ?? "MIS");
   const [otype, setOtype] = useState("MARKET");
   const [limit, setLimit] = useState(0);
-  const [slPts, setSlPts] = useState<number | null>(null);
-  const [tgPts, setTgPts] = useState<number | null>(null);
-  // the plan's levels are on the underlying's chart: keep the same DISTANCES for the future (prices differ by the basis)
-  const slDef = planOk ? Math.abs(pad.plan!.entry - pad.plan!.sl) : ltp * 0.005;
-  const tgDef = planOk ? Math.abs(pad.plan!.targets[0] - pad.plan!.entry) : ltp * 0.01;
-  const sl = slPts ?? round1(slDef), tg = tgPts ?? round1(tgDef);
+  const [slSet, setSl] = useState<number | null>(null);
+  const [tgSet, setTg] = useState<number | null>(null);
+  const entry = otype === "MARKET" ? ltp : limit;
+  // An idea for this contract (futures ideas) gives the levels themselves. A plan on the underlying's chart (scanner)
+  // keeps its DISTANCES from the entry instead (the future trades at a premium to the stock / index).
+  const pl = planOk ? pad.plan! : null;
+  const onC = pl && planOn === "contract";
+  const conv = (x: number) => (onC ? x : entry + (x - pl!.entry));
+  const targets = pl ? pl.targets.slice(0, 2).map((t) => round2(conv(t))) : undefined;
+  const sl = slSet ?? (pl ? round2(conv(pl.sl)) : round2(entry * (1 - d * 0.005)));
+  const tg = tgSet ?? (targets ? targets[0] : round2(entry * (1 + d * 0.01)));
   useEffect(() => { if (ltp && !limit) setLimit(round2(ltp)); }, [ltp, limit]);
   const { data: m, isFetching } = useQuery({ queryKey: ["margin", con?.key, product, side],
     queryFn: () => api.get<{ margin_per_lot: number | null }>(`/api/margin?key=${encodeURIComponent(con.key)}&lot=${con.lot}&product=${product}&side=${side}`),
@@ -197,20 +201,17 @@ function FuturesForm({ pad, side, planOk, submit, busy, contract, product: produ
         <Field label="Product"><Seg value={product} options={["MIS", "NRML"]} onChange={setProduct} names={PRODUCT} /></Field>
       </div>
       <OrderTypeRow otype={otype} setOtype={setOtype} limit={limit} setLimit={setLimit} />
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Stop-loss (points)"><NumInput value={sl} onChange={setSlPts} step={0.5} /></Field>
-        <Field label="Target (points)"><NumInput value={tg} onChange={setTgPts} step={0.5} /></Field>
-      </div>
+      <Levels d={d} entry={entry} sl={sl} tg={tg} setSl={setSl} setTg={setTg} step={0.05} targets={targets} />
       <Summary rows={[
         ["Margin required", isFetching && !margin ? "…" : margin ? inr(margin) : "Unavailable"],
         ["Available cash", inr(avail), avail != null && margin != null && avail < margin ? "text-down" : ""],
         ["Value per point", `₹${(perPoint * lots).toLocaleString("en-IN")}`],
-        ["Risk at stop-loss", sl ? inr(-sl * perPoint * lots) : "Unlimited", "text-down"],
-        ["Reward at target", tg ? inr(tg * perPoint * lots) : "—", "text-up"],
+        ["Risk at stop-loss", sl ? inr(-Math.abs(entry - sl) * perPoint * lots) : "Unlimited", "text-down"],
+        ["Reward at target", tg ? inr(Math.abs(tg - entry) * perPoint * lots) : "—", "text-up"],
       ]} />
-      <Submit side={side} busy={busy} disabled={!pad.can_trade || !ltp || !margin}
+      <Submit side={side} busy={busy} disabled={!pad.can_trade || !ltp || !margin || !levelsOk(d, entry, sl, tg)}
         onClick={() => submit({ kind: "FUT", symbol: pad.symbol, side, contract_key: con.key, lots, product, order_type: otype,
-          limit_price: otype === "LIMIT" ? limit : null, sl_pts: sl || null, tg_pts: tg || null })}>
+          limit_price: otype === "LIMIT" ? limit : null, sl: sl || null, target: tg || null })}>
         {side === "BUY" ? "Buy" : "Sell"} {lots} lot · {d > 0 ? "long" : "short"} {con.symbol}
       </Submit>
     </div>
@@ -226,8 +227,9 @@ function OptionsForm({ pad, side, submit, busy, preset, product: product0 }: For
   const [strike, setStrike] = useState<number | null>(preset?.strike ?? null);
   const [lots, setLots] = useState(1);
   const [product, setProduct] = useState(product0 ?? "MIS");
-  const [slPct, setSlPct] = useState(preset?.slPct ?? 30);
-  const [tgPct, setTgPct] = useState(preset?.tgPct ?? 60);
+  const [slSet, setSl] = useState<number | null>(null);
+  const [tgSet, setTg] = useState<number | null>(null);
+  const fromIdea = !!preset && preset.strike === strike && preset.expiry === exp;   // the idea's own contract
   const near = useMemo(() => (ch && ch.atm != null ? ch.rows.slice(Math.max(0, ch.atm - 6), ch.atm + 7) : []), [ch]);
   const atmStrike = ch && ch.atm != null ? ch.rows[ch.atm].strike : null;
   const k = strike ?? atmStrike;
@@ -236,6 +238,10 @@ function OptionsForm({ pad, side, submit, busy, preset, product: product0 }: For
   const lq = useQuote(leg?.key);
   const prem = lq?.ask || leg?.ask || lq?.ltp || leg?.ltp || 0;
   const cost = ch ? prem * lots * ch.lot * ch.mult : 0;
+  const units = ch ? lots * ch.lot * ch.mult : 0;
+  const targets = fromIdea && preset!.tg2 ? [preset!.tg, preset!.tg2] : undefined;
+  const sl = slSet ?? (fromIdea ? preset!.sl : round2(prem * 0.7));
+  const tg = tgSet ?? (fromIdea ? preset!.tg : round2(prem * 1.6));
   if (!pad.expiries.length) return <Notice>No option expiries found.</Notice>;
   return (
     <div className="space-y-4">
@@ -273,26 +279,53 @@ function OptionsForm({ pad, side, submit, busy, preset, product: product0 }: For
         <Field label={`Lots (1 lot = ${ch?.lot ?? "…"})`}><NumInput value={lots} onChange={(v) => setLots(Math.max(1, Math.round(v)))} step={1} /></Field>
         <Field label="Product"><Seg value={product} options={["MIS", "NRML"]} onChange={setProduct} names={PRODUCT} /></Field>
       </div>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Stop-loss %"><NumInput value={slPct} onChange={setSlPct} step={5} /></Field>
-        <Field label="Target %"><NumInput value={tgPct} onChange={setTgPct} step={5} /></Field>
-      </div>
+      <Levels d={1} entry={prem} sl={sl} tg={tg} setSl={setSl} setTg={setTg} step={0.05} targets={targets} what="premium" />
       <Summary rows={[
         [`Premium (${lots} × ${ch?.lot ?? "…"})`, inr(cost)],
-        ["Risk at stop-loss", slPct ? inr(-cost * slPct / 100) : "Full premium", "text-down"],
-        ["Reward at target", tgPct ? inr(cost * tgPct / 100) : "—", "text-up"],
+        ["Risk at stop-loss", sl ? inr(-Math.max(0, prem - sl) * units) : "Full premium", "text-down"],
+        ["Reward at target", tg ? inr(Math.max(0, tg - prem) * units) : "—", "text-up"],
       ]} />
-      <Submit side="BUY" busy={busy} disabled={!pad.can_trade || !leg?.key || !prem}
-        onClick={() => submit({ kind: "OPT", symbol: pad.symbol, side: "BUY", expiry: exp, strike: k, opt, lots, product, sl_pct: slPct, tg_pct: tgPct })}>
+      <Submit side="BUY" busy={busy} disabled={!pad.can_trade || !leg?.key || !prem || !levelsOk(1, prem, sl, tg)}
+        onClick={() => submit({ kind: "OPT", symbol: pad.symbol, side: "BUY", expiry: exp, strike: k, opt, lots, product, sl: sl || null, target: tg || null })}>
         Buy {lots} lot {pad.root} {k?.toLocaleString("en-IN")} {opt}
       </Submit>
     </div>
   );
 }
 
+// ---------- stop-loss / target as prices, with the distance from the entry ----------
+const levelsOk = (d: number, entry: number, sl: number, tg: number) =>
+  !entry || ((!sl || d * (entry - sl) > 0) && (!tg || d * (tg - entry) > 0));
+
+function Levels({ d, entry, sl, tg, setSl, setTg, step, targets, what = "price" }: { d: number; entry: number; sl: number; tg: number;
+  setSl: (v: number) => void; setTg: (v: number) => void; step: number; targets?: number[]; what?: string }) {
+  const pctOf = (x: number) => (entry && x ? (100 * (x - entry)) / entry : null);
+  const show = (x: number, good: boolean) => {
+    const p = pctOf(x);
+    if (p == null) return <span className="text-faint">—</span>;
+    return <span className={good ? "text-up" : "text-down"}>{p > 0 ? "+" : p < 0 ? "−" : ""}{Math.abs(p).toFixed(2)}% · {p > 0 ? "+" : p < 0 ? "−" : ""}{Math.abs(x - entry).toFixed(2)}</span>;
+  };
+  const slBad = !!sl && !!entry && d * (entry - sl) <= 0, tgBad = !!tg && !!entry && d * (tg - entry) <= 0;
+  return (
+    <div className="space-y-1.5">
+      <div className="grid grid-cols-2 gap-3">
+        <Field label={`Stop-loss ${what}`}><NumInput value={sl} onChange={setSl} step={step} /></Field>
+        <Field label={`Target ${what}`}><NumInput value={tg} onChange={setTg} step={step} /></Field>
+      </div>
+      <div className="grid grid-cols-2 gap-3 text-[11px]">
+        <div className="num">{slBad ? <span className="text-down">must be {d > 0 ? "below" : "above"} {entry.toFixed(2)}</span> : show(sl, false)}</div>
+        <div className="num flex flex-wrap items-center gap-1.5">{tgBad ? <span className="text-down">must be {d > 0 ? "above" : "below"} {entry.toFixed(2)}</span> : show(tg, true)}
+          {targets && targets.length > 1 && targets.map((t, i) => (
+            <button key={i} type="button" onClick={() => setTg(t)} className={clsx("rounded border px-1.5 text-[10px] font-semibold",
+              Math.abs(t - tg) < 0.005 ? "border-accent text-accent" : "border-line text-muted hover:text-ink")}>T{i + 1}</button>))}</div>
+      </div>
+      <div className="text-[10.5px] text-faint">Change and % are from the entry {what} ({entry ? entry.toFixed(2) : "…"}).</div>
+    </div>
+  );
+}
+
 // ---------- small pieces ----------
 const round2 = (x: number) => Math.round(x * 100) / 100;
-const round1 = (x: number) => Math.round(x * 10) / 10;
 const fmtDate = (s: string) => new Date(s + "T00:00:00").toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "2-digit" });
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {

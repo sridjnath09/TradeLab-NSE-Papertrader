@@ -115,7 +115,7 @@ export function OptionCard({ p, rank, spot, prem, equity, plan, under = "stock" 
           <button title="Chart" className="btn-ghost p-1.5" onClick={() => { setSymbol(p.symbol); go("markets"); }}><BarChart3 size={16} /></button>
           <button title={`Paper buy this ${long ? "call" : "put"}`} className="btn-ghost p-1.5"
             onClick={() => openPad({ symbol: p.symbol, side: long ? "BUY" : "SELL", kind: "OPT", product: "NRML",
-              option: { expiry: c.expiry, strike: c.strike, slPct: o.stop_pct ?? 40, tgPct: o.t1_pct ?? 50 } })}><Plus size={16} /></button>
+              option: { expiry: c.expiry, strike: c.strike, sl: o.est.stop, tg: o.est.t1, tg2: o.est.t2 } })}><Plus size={16} /></button>
         </span>
       </div>
       {o.warnings.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">{o.warnings.map((w) => <span key={w} className="chip bg-warn/15 text-[11px] text-warn">{w}</span>)}</div>}

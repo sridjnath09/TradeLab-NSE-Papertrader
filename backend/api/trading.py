@@ -59,8 +59,8 @@ def option_chain(key: str, expiry: str) -> dict:
 # ---------------- placement ----------------
 def place(o: dict) -> dict:
     """o: kind EQ|FUT|OPT, symbol, side BUY|SELL, product, order_type MARKET|LIMIT, limit_price, and
-    EQ: qty, sl, target (prices) · FUT: contract_key, lots, sl_pts, tg_pts · OPT: expiry, strike, opt, lots,
-    sl_pct, tg_pct."""
+    EQ: qty, sl, target (prices) · FUT: contract_key, lots, sl / target (prices; or sl_pts, tg_pts) · OPT: expiry,
+    strike, opt, lots, sl / target (premium prices; or sl_pct, tg_pct)."""
     r = ins.row(o["symbol"])
     if not r:
         raise OrderError("Unknown instrument")
@@ -94,11 +94,12 @@ def place(o: dict) -> dict:
         if not ref:
             raise OrderError("No price available for this contract")
         sl_pts, tg_pts = float(o.get("sl_pts") or 0), float(o.get("tg_pts") or 0)
+        sl = _price(o.get("sl")) or (round(ref - d * sl_pts, 2) if sl_pts else None)
+        tg = _price(o.get("target")) or (round(ref + d * tg_pts, 2) if tg_pts else None)
+        _check_levels(d, ref, sl, tg)
         inst = dict(instrument_key=con["key"], symbol=con["symbol"], underlying=rt, expiry=con["expiry"].isoformat(),
                     strike=None, opt_type="FUT", lot_size=con["lot"], mult=con["mult"])
-        return engine.place_order(inst, int(o["lots"]), otype, q, side, limit_price=limit,
-                                  sl=round(ref - d * sl_pts, 2) if sl_pts else None,
-                                  target=round(ref + d * tg_pts, 2) if tg_pts else None, product=product,
+        return engine.place_order(inst, int(o["lots"]), otype, q, side, limit_price=limit, sl=sl, target=tg, product=product,
                                   margin_per_lot=ins.fut_margin(con["key"], con["lot"], product, side), source="web")
 
     if kind == "OPT":
@@ -117,14 +118,32 @@ def place(o: dict) -> dict:
         if not fill:
             raise OrderError("No price available for this option")
         sl_pct, tg_pct = float(o.get("sl_pct") or 0), float(o.get("tg_pct") or 0)
+        sl = _price(o.get("sl")) or (round(fill * (1 - sl_pct / 100), 2) if sl_pct else None)
+        tg = _price(o.get("target")) or (round(fill * (1 + tg_pct / 100), 2) if tg_pct else None)
+        _check_levels(1, fill, sl, tg, what="premium")
         sym = f"{rt} {float(o['strike']):,.0f} {o['opt']} {exp:%d %b %y}".upper()
         inst = dict(instrument_key=leg["key"], symbol=sym, underlying=rt, expiry=exp.isoformat(),
                     strike=float(o["strike"]), opt_type=o["opt"], lot_size=lot, mult=ins.contract_mult(leg["key"]))
-        return engine.place_order(inst, int(o["lots"]), "MARKET", q, "BUY",
-                                  sl=round(fill * (1 - sl_pct / 100), 2) if sl_pct else None,
-                                  target=round(fill * (1 + tg_pct / 100), 2) if tg_pct else None,
+        return engine.place_order(inst, int(o["lots"]), "MARKET", q, "BUY", sl=sl, target=tg,
                                   product=o.get("product") or "MIS", source="web")
     raise OrderError("Unknown order kind")
+
+
+def _price(x) -> float | None:
+    try:
+        v = round(float(x), 2)
+        return v if v > 0 else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _check_levels(d: int, ref: float, sl: float | None, tg: float | None, what: str = "price"):
+    """A stop on the losing side of the entry and a target on the winning side (d=+1 long, -1 short)."""
+    side = "buy" if d > 0 else "sell"
+    if sl is not None and d * (ref - sl) <= 0:
+        raise OrderError(f"Stop-loss {sl:,.2f} must be {'below' if d > 0 else 'above'} the entry {what} ({ref:,.2f}) for a {side}.")
+    if tg is not None and d * (tg - ref) <= 0:
+        raise OrderError(f"Target {tg:,.2f} must be {'above' if d > 0 else 'below'} the entry {what} ({ref:,.2f}) for a {side}.")
 
 
 def _check_open(key: str):

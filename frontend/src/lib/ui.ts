@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import type { Plan } from "./types";
 
 export type PadReq = { symbol: string; side: "BUY" | "SELL"; plan?: Plan | null; kind?: "EQ" | "FUT" | "OPT"; contract?: string; product?: "MIS" | "NRML" | "CNC";
-  option?: { expiry: string; strike: number; slPct: number; tgPct: number } };   // an option idea's contract and exits
+  option?: { expiry: string; strike: number; sl: number; tg: number; tg2?: number };   // an option idea's contract and exits (premiums)
+  planOn?: "underlying" | "contract" };            // plan levels on the stock / index chart (default) or on the futures contract itself
 export type Toast = { id: number; text: string; kind: "info" | "profit" | "loss" | "error" };
 
 type UI = {

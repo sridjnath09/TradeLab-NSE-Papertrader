@@ -56,8 +56,8 @@ export function IdeasTable({ rows, seg, live = true, intraday = true, empty }: {
                   <td className="num px-2.5 text-right text-up">{px(r.t2)}</td>
                   <td className="px-2.5 pr-4" onClick={(e) => e.stopPropagation()}>
                     <div className="flex justify-end gap-1 opacity-60 transition group-hover:opacity-100">
-                      <button className="rounded-md bg-buy px-2 py-0.5 text-[11px] font-bold text-white" onClick={() => openPad({ symbol: r.symbol, side: "BUY" })}>B</button>
-                      <button className="rounded-md bg-sell px-2 py-0.5 text-[11px] font-bold text-white" onClick={() => openPad({ symbol: r.symbol, side: "SELL" })}>S</button>
+                      <button className="rounded-md bg-buy px-2 py-0.5 text-[11px] font-bold text-white" onClick={() => openPad({ symbol: r.symbol, side: "BUY", plan: planOf(r) })}>B</button>
+                      <button className="rounded-md bg-sell px-2 py-0.5 text-[11px] font-bold text-white" onClick={() => openPad({ symbol: r.symbol, side: "SELL", plan: planOf(r) })}>S</button>
                       <button title={wl.has(r.symbol) ? "In watchlist" : "Add to watchlist"} disabled={wl.has(r.symbol)} className="rounded-md border border-line p-0.5 text-muted hover:text-ink disabled:opacity-30" onClick={() => wl.add(r.symbol)}><Plus size={14} /></button>
                     </div>
                   </td>
@@ -92,6 +92,10 @@ export function IdeasTable({ rows, seg, live = true, intraday = true, empty }: {
     </div>
   );
 }
+
+/** The row's own plan (positional or intraday ranking), so the order pad pre-fills its stop and targets. */
+const planOf = (r: ScanRow) => r.entry && r.sl ? { dir: r.direction, how: r.how, entry: r.entry, sl: r.sl, risk_pct: r.risk_pct,
+  targets: [r.t1, r.t2, r.t3].filter((x) => x != null), rr: [] as number[] } : null;
 
 export function ScoreBar({ score, small }: { score: number; small?: boolean }) {
   const w = Math.min(100, Math.abs(score));

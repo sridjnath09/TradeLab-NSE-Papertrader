@@ -582,7 +582,7 @@ if DIST.exists():
     def spa(path: str):
         f = DIST / path
         if path and f.is_file() and DIST in f.resolve().parents:
-            return FileResponse(f)
+            return FileResponse(f, headers={"Cache-Control": "no-cache"})   # unhashed files (logo...): re-checked, so changes show
         return FileResponse(DIST / "index.html", headers={"Cache-Control": "no-cache"})
 else:
     @app.get("/", include_in_schema=False)

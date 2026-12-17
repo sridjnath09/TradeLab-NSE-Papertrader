@@ -140,7 +140,7 @@ function PickCard({ p, rank, spot, fut, equity, res }: { p: Pick; rank: number; 
         <span className="inline-flex gap-1">
           <button title="Chart" className="btn-ghost p-1.5" onClick={() => { setSymbol(p.symbol); go("markets"); }}><BarChart3 size={16} /></button>
           <button title={`Paper ${long ? "buy" : "sell"} this future`} className="btn-ghost p-1.5"
-            onClick={() => openPad({ symbol: p.symbol, side: long ? "BUY" : "SELL", kind: "FUT", contract: p.contract.key, product: "NRML",
+            onClick={() => openPad({ symbol: p.symbol, side: long ? "BUY" : "SELL", kind: "FUT", contract: p.contract.key, product: "NRML", planOn: "contract",
               plan: { dir: p.side, how: long ? "Buy above (stop order)" : "Sell below (stop order)", entry, sl: stop, risk_pct: p.risk_pct, targets: [t1, t2], rr: [res.plan.t1_r, res.plan.t2_r] } })}><Plus size={16} /></button>
         </span>
       </div>
