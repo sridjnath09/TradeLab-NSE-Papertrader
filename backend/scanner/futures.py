@@ -1,6 +1,15 @@
 """Stock futures picks: long AND short trend trades on F&O stocks, with a plan (stop-order entry, stop, two targets, time
 exit), odds from replaying the same rules on ~3 years of daily bars, and the rebuilt track record.
 
+Stocks use the rules of the nse-fno-futures-picker skill (stock_features, STOCK_RULES), fixed in advance: trend (50 DMA above
+200 DMA), market gate (longs need Nifty above its 200 DMA, shorts Nifty below its 50 DMA), relative strength, volume >= 1.5x,
+not stretched (RSI, gap), room to the 1-year high/low, a breakout or a pullback, and a structural stop (5-session low/high
+plus 0.25 ATR). The Dec 2026 backtest that replaced the old rules: old pullback rules -0.05R a trade (losing in both halves),
+these +0.06 to +0.10R on ~140 trades, 90% interval about -0.05 to +0.20R. Better, not proven. Live, futures OI that
+contradicts the move drops a pick (api/futures_live.py); OI is not in the replay (only ~60 days of history).
+
+features() below holds the older rules, still used for MCX (commodity=True; api/mcx_options.py). Its notes:
+
 Common filter (mirrored for shorts):
   trend     close > 50 EMA, 20 EMA > 50 EMA > 200 EMA, 50 EMA rising over 10 sessions      (shorts: all reversed)
   adx       ADX(14) >= 20 with +DI above -DI                                                (a trend, not chop)
@@ -121,6 +130,90 @@ def features(df: pd.DataFrame, nifty: pd.DataFrame, commodity: bool = False) -> 
     return out
 
 
+# ---------------- stock rules (from the nse-fno-futures-picker skill) ----------------
+# Declared up front from the skill, not tuned on this data. A Dec 2026 backtest (top-5 list, same exits) gave the old pullback rules
+# -0.05R a trade (90% interval below zero) and these +0.10R, but on only ~140 trades in 2 years with a 90% interval of -0.05 to +0.20R:
+# better, not proven. The market gate does most of the work: without it the same entries lost.
+STOCK_VARIANTS = {"skill": "Breakout or pullback, with the market's trend", "sk_breakout": "20-session breakout, with the market's trend",
+                  "sk_pullback": "Pullback to the 20 EMA / 50 DMA, with the market's trend", "sk_noreg": "Breakout or pullback, ignoring the market"}
+STOCK_CHOSEN = "skill"                                        # fixed in advance; the others are shown for comparison
+STOCK_RULES = [("trend", "Trend: close above the 50 DMA, 50 DMA above the 200 DMA"),
+               ("regime", "Market: longs only with Nifty above its 200 DMA, shorts only with Nifty below its 50 DMA"),
+               ("strength", "3-month return ahead of Nifty (shorts: behind it)"),
+               ("volume", "Volume at least 1.5× its 20-day average"),
+               ("extended", "Not stretched: RSI 75 or less (shorts: 25 or more), no gap over 4%"),
+               ("room", "No 1-year high (shorts: low) within 1.5R of the entry"),
+               ("liquid", "Turnover ≥ ₹10 cr a day"),
+               ("risk", "Stop 1–6% away: beyond the 5-session low (high) plus 0.25 ATR")]
+VOL_MIN, RSI_MAX, GAP_MAX, ROOM_R, STOP_BUF = 1.5, 75, 0.04, 1.5, 0.25
+
+
+def stock_features(df: pd.DataFrame, nifty: pd.DataFrame) -> dict[int, pd.DataFrame]:
+    """side -> per-bar skill rules, variants, plan and score (each bar uses only data up to it). Same columns as features()."""
+    b = df[["open", "high", "low", "close", "volume"]].astype(float)
+    o, h, l, c, v = b.open, b.high, b.low, b.close, b.volume
+    s50, s200, e20 = c.rolling(50).mean(), c.rolling(200).mean(), _ema(c, 20)
+    tr = pd.concat([h - l, (h - c.shift()).abs(), (l - c.shift()).abs()], axis=1).max(axis=1)
+    atr = tr.ewm(alpha=1 / 14, adjust=False).mean()
+    up, dn = h.diff(), -l.diff()
+    pdm = pd.Series(np.where((up > dn) & (up > 0), up, 0.0), index=b.index)
+    mdm = pd.Series(np.where((dn > up) & (dn > 0), dn, 0.0), index=b.index)
+    pdi = 100 * pdm.ewm(alpha=1 / 14, adjust=False).mean() / atr
+    mdi = 100 * mdm.ewm(alpha=1 / 14, adjust=False).mean() / atr
+    adx = (100 * (pdi - mdi).abs() / (pdi + mdi).replace(0, np.nan)).ewm(alpha=1 / 14, adjust=False).mean()
+    dd = c.diff()
+    gu, gd = dd.clip(lower=0).ewm(alpha=1 / 14, adjust=False).mean(), (-dd.clip(upper=0)).ewm(alpha=1 / 14, adjust=False).mean()
+    rsi = (100 - 100 / (1 + gu / gd.replace(0, np.nan))).fillna(100)
+    volx = v / v.rolling(20).mean().shift()
+    turn20 = (c * v).rolling(20).mean() / 1e7
+    n = nifty.close.astype(float).reindex(b.index).ffill()
+    rel = (c / c.shift(63) - 1) - (n / n.shift(63) - 1)
+    gap = (o / c.shift() - 1).abs()
+    hi250, lo250 = h.rolling(250, min_periods=200).max().shift(), l.rolling(250, min_periods=200).min().shift()
+    n_up, n_dn = (n > n.rolling(200).mean()), (n < n.rolling(50).mean())
+    out = {}
+    for s in (1, -1):
+        d = pd.DataFrame(index=b.index)
+        d["close"], d["atr"], d["rsi"], d["adx"], d["volx"], d["rel"] = c, atr, rsi, adx, volx, rel
+        d["entry"] = ((h * 1.001) if s > 0 else (l * 0.999)).round(2)
+        d["stop"] = ((l.rolling(5).min() - STOP_BUF * atr) if s > 0 else (h.rolling(5).max() + STOP_BUF * atr)).round(2)
+        R = s * (d.entry - d.stop)
+        d["risk_pct"] = 100 * R / d.entry
+        d["t1"], d["t2"] = (d.entry + s * T1_R * R).round(2), (d.entry + s * T2_R * R).round(2)
+        opp = hi250 if s > 0 else lo250
+        room = s * (opp - d.entry) / R                               # opposing 1-year extreme, in R beyond the entry
+        g = pd.DataFrame(index=b.index)
+        g["trend"] = (s * (c - s50) > 0) & (s * (s50 - s200) > 0)
+        g["regime"] = (n_up if s > 0 else n_dn).fillna(False)
+        g["strength"] = s * rel > 0
+        g["volume"] = volx >= VOL_MIN
+        g["extended"] = ((rsi <= RSI_MAX) if s > 0 else (rsi >= 100 - RSI_MAX)) & (gap <= GAP_MAX)
+        g["room"] = ~((room > 0) & (room < ROOM_R))
+        g["liquid"] = turn20 >= MIN_TURNOVER
+        g["risk"] = d.risk_pct.between(1, 6)
+        g.iloc[:WARMUP] = False
+        base = g.drop(columns="regime").all(axis=1)
+        brk = s * (c - (h.rolling(20).max().shift() if s > 0 else l.rolling(20).min().shift())) > 0
+        lvl = pd.concat([e20, s50], axis=1)
+        touch = ((l.rolling(3).min() <= lvl.max(axis=1) + 0.5 * atr) & (c > e20)) if s > 0 else \
+                ((h.rolling(3).max() >= lvl.min(axis=1) - 0.5 * atr) & (c < e20))
+        pull = touch & (s * (c - (h.shift() if s > 0 else l.shift())) > 0)
+        d["v_sk_noreg"] = base & (brk | pull)
+        d["v_skill"] = d.v_sk_noreg & g.regime
+        d["v_sk_breakout"] = base & brk & g.regime
+        d["v_sk_pullback"] = base & pull & g.regime
+        for k in g:
+            d["g_" + k] = g[k]
+        d["mkt"] = g.regime
+        pts = dict(volume=35 * ((volx - VOL_MIN) / 2.5).clip(0, 1), strength=30 * (s * rel / 0.3).clip(0, 1),
+                   trend=20 * ((adx - 15) / 25).clip(0, 1), room=15 * (room.where(room > 0, 3.0) / 3).clip(0, 1).fillna(1.0))
+        for k, x in pts.items():
+            d["s_" + k] = x
+        d["score"] = sum(pts.values()).round(1)
+        out[s] = d
+    return out
+
+
 def simulate(o, h, l, c, side: int, entry: float, stop: float, t1: float, t2: float) -> dict:
     """Bars after the signal day. A short runs the long mechanics on negated prices; r is in R, net of COST."""
     if side > 0:
@@ -158,16 +251,15 @@ def run(progress=None) -> dict:
         df = _with_today_if_closed(df, q.get(u.key), now)
         o, h, l, c = (df[x].to_numpy(float) for x in ("open", "high", "low", "close"))
         idx[u.key] = df.index
-        for s, d in features(df, nifty).items():
+        for s, d in stock_features(df, nifty).items():
             lasts[(u.key, s)] = d.iloc[-1]
-            sig = d.v_breakout.to_numpy() | d.v_pullback.to_numpy()
+            sig = d.v_sk_noreg.to_numpy()                            # every variant is a subset of this
             for j in np.flatnonzero(sig):
                 r = d.iloc[j]
                 sim = simulate(o[j + 1:], h[j + 1:], l[j + 1:], c[j + 1:], s, r.entry, r.stop, r.t1, r.t2)
                 rows.append(dict(key=u.key, symbol=u.symbol, name=u.name, sector=u.sector, side=s, i=j, date=d.index[j],
                                  score=float(r.score), entry=float(r.entry), stop=float(r.stop), t1=float(r.t1), t2=float(r.t2),
-                                 risk_pct=float(r.risk_pct), breakout=bool(r.v_breakout), pullback=bool(r.v_pullback),
-                                 bo_mkt=bool(r.v_bo_mkt), status=sim["status"], r=sim["r"], half=sim["half"],
+                                 risk_pct=float(r.risk_pct), **{k: bool(r["v_" + k]) for k in STOCK_VARIANTS}, status=sim["status"], r=sim["r"], half=sim["half"],
                                  fill_date=df.index[j + 1 + sim["fill_i"]] if sim["fill_i"] is not None else None,
                                  exit_date=df.index[j + 1 + sim["exit_i"]] if sim["exit_i"] is not None else None,
                                  fill=sim["fill"], exit=sim["exit"],
@@ -181,13 +273,12 @@ def run(progress=None) -> dict:
     start = min((ix[WARMUP] for ix in idx.values() if len(ix) > WARMUP), default=last_day)
     split = start + (last_day - start) / 2                           # first half picks the variant, second half checks it
     variants = []
-    for v, label in VARIANTS.items():
+    for v, label in STOCK_VARIANTS.items():
         t = past[past[v]] if len(past) else past
         variants.append(dict(key=v, label=label, all=swing._stats(t), train=swing._stats(t[t.date < split]),
                              test=swing._stats(t[t.date >= split]),
                              long=swing._stats(t[t.side == 1]), short=swing._stats(t[t.side == -1])))
-    ok = [x for x in variants if x["train"].get("n", 0) >= 30]
-    chosen = max(ok, key=lambda x: x["train"]["avg_r"])["key"] if ok else "breakout"
+    chosen = STOCK_CHOSEN
     mine = setups[setups[chosen]] if len(setups) else setups
     hist_m = mine[mine.date < last_day] if len(mine) else mine
     edges = [float(x) for x in np.quantile(hist_m.score, [0.25, 0.5, 0.75])] if len(hist_m) >= 40 else [40.0, 55.0, 70.0]
@@ -215,9 +306,11 @@ def run(progress=None) -> dict:
                 picks=picks, universe=len(idx), chosen=chosen, variants=variants, split=split.date().isoformat(),
                 history_from=start.date().isoformat(), edges=edges, bands=bands,
                 overall=next(x["all"] for x in variants if x["key"] == chosen),
-                market=dict(up=bool(mo.iloc[-1] > _ema(mo, 50).iloc[-1]), nifty=float(mo.iloc[-1])),
-                track=track, rules=[dict(key=k, label=v) for k, v in RULES],
-                plan=dict(valid=VALID, max_hold=MAX_HOLD, t1_r=T1_R, t2_r=T2_R, stop_atr=STOP_ATR, cost=COST))
+                market=dict(up=bool(mo.iloc[-1] > _ema(mo, 50).iloc[-1]), nifty=float(mo.iloc[-1]),
+                            longs=bool(mo.iloc[-1] > mo.rolling(200).mean().iloc[-1]), shorts=bool(mo.iloc[-1] < mo.rolling(50).mean().iloc[-1])),
+                chosen_fixed=True, track=track, rules=[dict(key=k, label=v) for k, v in STOCK_RULES],
+                plan=dict(valid=VALID, max_hold=MAX_HOLD, t1_r=T1_R, t2_r=T2_R, stop_atr=STOP_BUF, cost=COST,
+                          stop_text=f"beyond the 5-session low (high) plus {STOP_BUF} ATR"))
 
 
 def _num(x):
@@ -262,6 +355,8 @@ def _load():
     if _state["result"] is None and RESULT.exists():
         try:
             _state["result"] = pickle.loads(RESULT.read_bytes())
+            if not _state["result"].get("chosen_fixed"):         # saved under the old stock rules: recompute
+                _state["force"] = True
         except Exception as e:
             log.warning("futures load: %s", e)
 

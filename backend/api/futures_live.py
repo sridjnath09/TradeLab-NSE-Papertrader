@@ -104,7 +104,8 @@ def enrich(picks: list[dict]) -> list[dict]:
                                     t2=round(lot * R * futures.T2_R),
                                     margin=_margin(use["key"], "BUY" if p["side"] > 0 else "SELL", lot)),
                     "oi": o, "rank_score": round(p["score"] + o["adj"], 1)})
-    return sorted(out, key=lambda x: -x["rank_score"])
+    # As in the nse-fno-futures-picker skill: OI that contradicts the move removes the pick (not backtested: too little OI history).
+    return sorted((x for x in out if x["oi"]["agree"] != "against"), key=lambda x: -x["rank_score"])
 
 
 @ttl_cache(60)
