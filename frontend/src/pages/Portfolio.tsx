@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronRight, Layers, Loader2, Pencil, X } from "lucide-react";
+import { Check, ChevronRight, Layers, Loader2, Minus, Pencil, Plus, X } from "lucide-react";
 import clsx from "clsx";
 import { api } from "../lib/api";
 import { usePortfolio } from "../lib/portfolio";
@@ -76,15 +76,17 @@ function AccountCards({ a }: { a: Account }) {
 }
 
 function Positions({ rows }: { rows: Position[] }) {
-  const qc = useQueryClient();
-  const toast = useUI((s) => s.toast);
-  const [confirm, setConfirm] = useState<number | null>(null);
+  const [adj, setAdj] = useState<{ id: number; mode: "add" | "exit" } | null>(null);
   const [edit, setEdit] = useState<number | null>(null);
-  const exit = useMutation({
-    mutationFn: (id: number) => api.post<{ price: number }>(`/api/positions/${id}/exit`),
-    onSuccess: (r) => { toast(`Exited @ ${px(r.price)}`, "info"); qc.invalidateQueries({ queryKey: ["portfolio"] }); qc.invalidateQueries({ queryKey: ["history"] }); setConfirm(null); },
-    onError: (e: Error) => toast(e.message, "error"),
-  });
+  const open = (id: number, mode: "add" | "exit") => setAdj(adj?.id === id && adj.mode === mode ? null : { id, mode });
+  const buttons = (p: Position, wide?: boolean) => (
+    <span className={clsx("inline-flex gap-1", wide && "flex-1 gap-2")}>
+      <button className={clsx("btn-ghost border px-2.5 py-1 text-xs", wide && "flex-1 py-1.5", adj?.id === p.id && adj.mode === "add" ? "border-buy text-buy" : "border-line")}
+        onClick={() => open(p.id, "add")}>Add</button>
+      <button className={clsx("btn-ghost border px-2.5 py-1 text-xs", wide && "flex-1 py-1.5", adj?.id === p.id && adj.mode === "exit" ? "border-sell text-sell" : "border-line")}
+        onClick={() => open(p.id, "exit")}>Exit</button>
+    </span>
+  );
   const total = rows.reduce((s, p) => s + p.pnl, 0);
   return (
     <div className="card overflow-hidden">
@@ -96,7 +98,8 @@ function Positions({ rows }: { rows: Position[] }) {
         </thead>
         <tbody className="divide-y divide-line/70">
           {rows.map((p) => (
-            <tr key={p.id} className="hover:bg-raised/60">
+            <Fragment key={p.id}>
+            <tr className="hover:bg-raised/60">
               <td className="px-4 py-3">
                 <div className="font-semibold">{p.symbol}</div>
                 <div className="text-[11px] text-muted">{p.kind === "EQ" ? "Stock" : p.kind === "FUT" ? "Futures" : "Option"} · {p.product === "MIS" ? "Intraday" : p.product === "CNC" ? "Delivery" : "Carry"}{p.buys > 1 ? ` · averaged ×${p.buys}` : ""}</div>
@@ -114,12 +117,10 @@ function Positions({ rows }: { rows: Position[] }) {
               </td>
               <td className="num px-4 text-right text-muted">{inrShort(p.margin)}</td>
               <td className={clsx("num px-4 text-right font-semibold", tone(p.pnl))}>{inrSigned(p.pnl)}<div className="text-[11px] font-normal">{pct(p.pnl_pct)}</div></td>
-              <td className="px-4 text-right">
-                {confirm === p.id
-                  ? <span className="inline-flex gap-1"><button className="btn-sell px-2.5 py-1 text-xs" onClick={() => exit.mutate(p.id)}>{exit.isPending ? <Loader2 size={13} className="animate-spin" /> : "Confirm"}</button><button className="btn-ghost px-2 py-1 text-xs" onClick={() => setConfirm(null)}>No</button></span>
-                  : <button className="btn-ghost border border-line px-3 py-1 text-xs" onClick={() => setConfirm(p.id)}>Exit</button>}
-              </td>
+              <td className="px-4 text-right">{buttons(p)}</td>
             </tr>
+            {adj?.id === p.id && <tr><td colSpan={9} className="bg-raised/40 px-4 py-3"><Adjust p={p} mode={adj.mode} done={() => setAdj(null)} /></td></tr>}
+            </Fragment>
           ))}
         </tbody>
         <tfoot><tr className="bg-raised/60"><td colSpan={7} className="px-4 py-2.5 text-right text-xs font-semibold text-muted">Total open P&L</td>
@@ -141,13 +142,62 @@ function Positions({ rows }: { rows: Position[] }) {
             {edit === p.id && <div className="mt-2"><EditSLT p={p} done={() => setEdit(null)} /></div>}
             <div className="mt-3 flex gap-2">
               <button className="btn-ghost flex-1 border border-line py-1.5 text-xs" onClick={() => setEdit(edit === p.id ? null : p.id)}>Modify</button>
-              {confirm === p.id
-                ? <button className="btn-sell flex-1 py-1.5 text-xs" onClick={() => exit.mutate(p.id)}>Confirm exit</button>
-                : <button className="btn-ghost flex-1 border border-line py-1.5 text-xs" onClick={() => setConfirm(p.id)}>Exit</button>}
+              {buttons(p, true)}
             </div>
+            {adj?.id === p.id && <div className="mt-3 rounded-lg bg-raised/60 p-3"><Adjust p={p} mode={adj.mode} done={() => setAdj(null)} /></div>}
           </div>
         ))}
         <div className="flex justify-between bg-raised/60 px-4 py-3 text-sm"><span className="text-muted">Total open P&L</span><span className={clsx("num font-bold", tone(total))}>{inrSigned(total)}</span></div>
+      </div>
+    </div>
+  );
+}
+
+/** Add lots (averages into the position) or exit part of it (the rest stays open). Lots for F&O, shares for stocks. */
+function Adjust({ p, mode, done }: { p: Position; mode: "add" | "exit"; done: () => void }) {
+  const qc = useQueryClient();
+  const toast = useUI((s) => s.toast);
+  const lotty = p.lot_size > 1;
+  const unit = lotty ? "lot" : "share";
+  const have = lotty ? p.lots : p.qty;
+  const [n, setN] = useState(mode === "exit" ? have : 1);
+  useEffect(() => setN(mode === "exit" ? have : 1), [mode, have]);
+  const max = mode === "exit" ? have : 999;
+  const qty = n * (lotty ? p.lot_size : 1);
+  const value = qty * p.ltp * p.mult;
+  const partPnl = p.direction * (p.ltp - p.avg) * qty * p.mult;
+  const go = useMutation({
+    mutationFn: () => mode === "add"
+      ? api.post<{ price: number }>(`/api/positions/${p.id}/add`, { lots: n })
+      : api.post<{ price: number }>(`/api/positions/${p.id}/reduce`, { qty }),
+    onSuccess: () => {                         // the server's live event already announces the fill
+      qc.invalidateQueries({ queryKey: ["portfolio"] }); qc.invalidateQueries({ queryKey: ["history"] }); done();
+    },
+    onError: (e: Error) => toast(e.message, "error"),
+  });
+  const set = (v: number) => setN(Math.max(1, Math.min(max, Math.round(v) || 1)));
+  const chips: [string, number][] = mode === "exit"
+    ? ([[`1 ${unit}`, 1], ["Half", Math.max(1, Math.floor(have / 2))], ["All", have]] as [string, number][]).filter(([, v], i, a) => a.findIndex(([, w]) => w === v) === i)
+    : [];
+  const verb = mode === "add" ? (p.direction > 0 ? "Buy" : "Sell") : (p.direction > 0 ? "Sell" : "Buy back");
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+      <span className="font-semibold">{mode === "add" ? `Add to ${p.symbol}` : `Exit ${p.symbol}`}</span>
+      <div className="flex items-center gap-1">
+        <button className="btn-ghost border border-line p-1.5" aria-label="less" onClick={() => set(n - 1)} disabled={n <= 1}><Minus size={14} /></button>
+        <input className="input num w-20 py-1.5 text-center" type="number" min={1} max={max} value={n} onChange={(e) => set(Number(e.target.value))} />
+        <button className="btn-ghost border border-line p-1.5" aria-label="more" onClick={() => set(n + 1)} disabled={n >= max}><Plus size={14} /></button>
+        <span className="text-xs text-muted">{unit}{n > 1 ? "s" : ""}{lotty && ` · ${qty} qty`}</span>
+      </div>
+      {chips.length > 0 && <div className="flex gap-1">{chips.map(([lab, v]) => (
+        <button key={lab} className={clsx("rounded-md border px-2 py-1 text-xs font-semibold", n === v ? "border-accent text-accent" : "border-line text-muted hover:text-ink")} onClick={() => set(v)}>{lab}</button>))}</div>}
+      <span className="num text-xs text-muted">{mode === "exit"
+        ? <>P&L on this part ≈ <b className={tone(partPnl)}>{inrSigned(partPnl)}</b> · {n >= have ? "closes the position" : `${have - n} ${unit}${have - n > 1 ? "s stay" : " stays"} open`}</>
+        : <>{p.kind === "FUT" || p.direction < 0 ? `value ${inrShort(value)} · margin checked by Upstox at order` : `cost ≈ ${inrShort(value)}`} · new size {have + n} {unit}{have + n > 1 ? "s" : ""} (averaged)</>}</span>
+      <div className="ml-auto flex gap-2">
+        <button className="btn-ghost px-2.5 py-1 text-xs" onClick={done}>Cancel</button>
+        <button className={clsx("px-3 py-1 text-xs", (mode === "add") === (p.direction > 0) ? "btn-buy" : "btn-sell")} disabled={go.isPending} onClick={() => go.mutate()}>
+          {go.isPending ? <Loader2 size={13} className="animate-spin" /> : `${verb} ${n} ${unit}${n > 1 ? "s" : ""} at market`}</button>
       </div>
     </div>
   );

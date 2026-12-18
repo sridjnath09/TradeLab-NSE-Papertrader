@@ -499,6 +499,53 @@ def exit_position(pid: int, price: float, reason: str) -> bool:
     return True
 
 
+def partial_exit(pid: int, qty: int, price: float, reason: str) -> dict | None:
+    """Close `qty` of an open position at `price`; the rest stays open. The closed part becomes its own CLOSED row
+    (so P&L history shows it), carrying its share of the entry charges and of the blocked margin plus the exit charges.
+    qty >= the position's quantity closes it all. None if the position is no longer open."""
+    with db() as con:
+        con.execute("BEGIN IMMEDIATE")            # app and assistant share this DB
+        p = con.execute("SELECT * FROM positions WHERE id=? AND status='OPEN'", (pid,)).fetchone()
+        if not p:
+            con.rollback()
+            return None
+        p = dict(p)
+    if qty >= p["qty"]:
+        return dict(closed_all=exit_position(pid, price, reason), qty=p["qty"])
+    with db() as con:
+        con.execute("BEGIN IMMEDIATE")
+        p = con.execute("SELECT * FROM positions WHERE id=? AND status='OPEN'", (pid,)).fetchone()
+        if not p or qty >= dict(p)["qty"]:
+            con.rollback()
+            return None
+        p = dict(p)
+        d, mult, frac = _dir(p), _mult(p), qty / p["qty"]
+        kind = kind_of(p["instrument_key"], p["opt_type"])
+        exit_side = "SELL" if d > 0 else "BUY"
+        ch = charges(qty * price * mult, p["instrument_key"], p["product"] or "MIS", kind, exit_side)
+        part = dict(p, qty=qty)
+        gross = unrealised(part, price)
+        entry_ch = (p["charges"] or 0) * frac
+        margin_part = _margin(p) * frac
+        pnl = gross - entry_ch - ch
+        row = {k: v for k, v in p.items() if k != "id"}
+        row.update(qty=qty, status="CLOSED", exit_price=price, exit_at=now(), exit_reason=reason, charges=entry_ch + ch,
+                   pnl=pnl, last_price=price, margin=margin_part)
+        cur = con.execute(f"INSERT INTO positions ({','.join(row)}) VALUES ({','.join('?' * len(row))})", tuple(row.values()))
+        closed_id = cur.lastrowid
+        con.execute("UPDATE positions SET qty=?, charges=?, margin=?, last_price=? WHERE id=?",
+                    (p["qty"] - qty, (p["charges"] or 0) - entry_ch, _margin(p) - margin_part, price, pid))
+        con.execute("UPDATE account SET cash = cash + ? WHERE id=1", (margin_part + gross - ch,))
+        con.execute("""INSERT INTO orders (created_at, instrument_key, symbol, underlying, expiry, strike, opt_type,
+                       side, qty, lot_size, order_type, status, fill_price, filled_at, position_id, source, note, product,
+                       direction, mult, strategy_id)
+                       VALUES (?,?,?,?,?,?,?, ?, ?, ?, 'MARKET', 'FILLED', ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (now(), p["instrument_key"], p["symbol"], p["underlying"], p["expiry"], p["strike"], p["opt_type"],
+                     exit_side, qty, p["lot_size"], price, now(), closed_id, p["source"], reason, p["product"] or "MIS",
+                     -d, mult, p.get("strategy_id")))
+    return dict(closed_all=False, qty=qty, pnl=pnl, remaining=p["qty"] - qty)
+
+
 def modify_position(pid: int, sl: float | None, target: float | None, trail_pct: float | None):
     with db() as con:
         con.execute("UPDATE positions SET sl=?, target=?, trail_pct=? WHERE id=? AND status='OPEN'",

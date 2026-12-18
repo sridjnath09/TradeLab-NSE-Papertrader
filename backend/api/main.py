@@ -267,6 +267,22 @@ def exit_position(pid: int):
         _err(e)
 
 
+@app.post("/api/positions/{pid}/add", dependencies=[Depends(require)])
+def add_to_position(pid: int, body: dict = Body(...)):
+    try:
+        return trading.add_to_position(pid, int(body.get("lots") or 0))
+    except trading.OrderError as e:
+        _err(e)
+
+
+@app.post("/api/positions/{pid}/reduce", dependencies=[Depends(require)])
+def reduce_position(pid: int, body: dict = Body(...)):
+    try:
+        return trading.reduce_position(pid, int(body.get("qty") or 0))
+    except trading.OrderError as e:
+        _err(e)
+
+
 @app.patch("/api/positions/{pid}", dependencies=[Depends(require)])
 def modify(pid: int, body: dict = Body(...)):
     engine.modify_position(pid, body.get("sl") or None, body.get("target") or None, body.get("trail_pct") or None)

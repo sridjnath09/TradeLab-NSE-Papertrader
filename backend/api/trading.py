@@ -202,6 +202,66 @@ def exit_position(pid: int) -> dict:
     return dict(ok=True, price=px)
 
 
+def _open(pid: int) -> dict:
+    p = next((x for x in engine.open_positions() if x["id"] == pid), None)
+    if not p:
+        raise OrderError("Position not found or already closed")
+    if p.get("strategy_id"):
+        raise OrderError("This is a strategy leg: adjust it from Strategies, so the strategy stays consistent.")
+    return p
+
+
+def add_to_position(pid: int, lots: int) -> dict:
+    """Buy (or, for a short, sell) more of the same contract and product: the engine averages it into the position."""
+    p = _open(pid)
+    lots = int(lots)
+    if lots < 1:
+        raise OrderError("Add at least 1 lot" if p["lot_size"] > 1 else "Add at least 1 share")
+    key, d = p["instrument_key"], int(p.get("direction") or 1)
+    _check_open(key)
+    kind = engine.kind_of(key, p.get("opt_type"))
+    side = "BUY" if d > 0 else "SELL"
+    product = p.get("product") or "MIS"
+    margin_per_lot = None
+    if kind == "FUT":
+        margin_per_lot = ins.fut_margin(key, p["lot_size"], product, side)
+    elif d < 0:                                   # a written option: same margin per lot as the position carries
+        margin_per_lot = engine._margin(p) / max(1, p["qty"] // p["lot_size"])
+    q = live.quotes([key], fresh=True).get(key) or {}
+    inst = dict(instrument_key=key, symbol=p["symbol"], underlying=p.get("underlying"), expiry=p.get("expiry"),
+                strike=p.get("strike"), opt_type=p.get("opt_type"), lot_size=p["lot_size"], mult=p.get("mult") or 1.0)
+    o = engine.place_order(inst, lots, "MARKET", q, side, product=product, margin_per_lot=margin_per_lot, source="web",
+                           note="added from Portfolio")
+    if o.get("status") == "REJECTED":
+        raise OrderError(o.get("note") or "Order rejected")
+    unit = "lot" if p["lot_size"] > 1 else "share"
+    live.add_event(f"Added {lots} {unit}{'s' if lots > 1 else ''} to {p['symbol']} @ {o.get('fill_price', 0):.2f}", link="portfolio")
+    return dict(ok=True, price=o.get("fill_price"), lots=lots)
+
+
+def reduce_position(pid: int, qty: int) -> dict:
+    """Partial exit: close `qty` (units; whole lots for F&O) at the bid (long) / ask (short)."""
+    p = _open(pid)
+    qty = int(qty)
+    if qty <= 0:
+        raise OrderError("Choose how much to exit")
+    if p["lot_size"] > 1 and qty % p["lot_size"]:
+        raise OrderError(f"Exit whole lots: multiples of {p['lot_size']}")
+    _check_open(p["instrument_key"])
+    q = live.quotes([p["instrument_key"]], fresh=True).get(p["instrument_key"]) or {}
+    d = int(p.get("direction") or 1)
+    px = (q.get("bid") if d > 0 else q.get("ask")) or q.get("ltp") or p.get("last_price")
+    if not px:
+        raise OrderError("No price available to exit at")
+    r = engine.partial_exit(pid, qty, float(px), "PARTIAL" if qty < p["qty"] else "MANUAL")
+    if r is None:
+        raise OrderError("Position was already closed")
+    unit = "lot" if p["lot_size"] > 1 else "share"
+    n = min(qty, p["qty"]) // (p["lot_size"] if p["lot_size"] > 1 else 1)
+    live.add_event(f"Exited {n} {unit}{'s' if n > 1 else ''} of {p['symbol']} @ {px:.2f}", link="portfolio")
+    return dict(ok=True, price=px, **{k: v for k, v in r.items() if k != "pnl"}, pnl=r.get("pnl"))
+
+
 def history() -> dict:
     closed = engine.closed_positions()
     rows = []
