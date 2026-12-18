@@ -4,15 +4,15 @@
 
 /* Theme tokens (RGB triplets). Light first, dark overrides. `.app-tokens` restores them inside the parchment header. */
 :root, .app-tokens {
-  --bg: 244 246 249; --surface: 255 255 255; --raised: 248 250 252; --line: 226 232 240;
-  --ink: 15 23 42; --muted: 100 116 139; --faint: 148 163 184;
-  --up: 22 163 74; --down: 220 38 38; --buy: 37 99 235; --sell: 234 88 12; --accent: 79 70 229; --warn: 217 119 6;
+  --bg: 246 247 249; --surface: 255 255 255; --raised: 241 243 246; --line: 227 230 235;
+  --ink: 31 36 48; --muted: 91 100 116; --faint: 138 147 163;
+  --up: 21 128 61; --down: 185 28 28; --buy: 37 99 235; --sell: 234 88 12; --accent: 162 59 67; --warn: 217 119 6;
   color-scheme: light;
 }
 .dark, .dark .app-tokens {
   --bg: 9 11 16; --surface: 17 20 27; --raised: 24 28 37; --line: 36 42 54;
   --ink: 230 233 239; --muted: 139 149 167; --faint: 92 102 120;
-  --up: 34 197 94; --down: 244 63 94; --buy: 59 130 246; --sell: 249 115 22; --accent: 129 140 248; --warn: 245 158 11;
+  --up: 34 197 94; --down: 244 63 94; --buy: 59 130 246; --sell: 249 115 22; --accent: 232 121 130; --warn: 245 158 11;
   color-scheme: dark;
 }
 html, body, #root { height: 100%; }
@@ -33,10 +33,17 @@ body { @apply bg-bg text-ink font-sans antialiased; font-feature-settings: "cv11
   .seg > button[data-on="true"] { @apply bg-surface text-ink shadow-sm; }
 }
 .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
-/* The header is parchment (#F3E6C8) in both themes, with brown ink and the logo's red (#B3202A). */
-.hdr-parchment {
-  --surface: 243 230 200; --raised: 232 215 178; --line: 214 193 150;
-  --ink: 46 31 18; --muted: 112 89 63; --faint: 152 128 98;
-  --up: 21 128 61; --down: 179 32 42; --warn: 161 76 8; --accent: 179 32 42;
+/* Maroon header (#A23B43) with parchment text, the same in both themes. */
+.hdr-maroon {
+  --surface: 162 59 67; --raised: 182 84 92; --line: 130 40 48;
+  --ink: 248 240 222; --muted: 239 220 205; --faint: 214 170 160;
+  --up: 167 243 208; --down: 255 201 201; --warn: 248 240 222; --accent: 248 240 222;
+  color-scheme: dark;
+}
+/* The ticker strip under it: parchment (#F8F0DE) with brown labels. */
+.tick-parchment {
+  --surface: 248 240 222; --raised: 240 228 202; --line: 227 213 179;
+  --ink: 46 31 18; --muted: 107 85 57; --faint: 150 126 96;
+  --up: 21 128 61; --down: 179 32 42;
   color-scheme: light;
 }

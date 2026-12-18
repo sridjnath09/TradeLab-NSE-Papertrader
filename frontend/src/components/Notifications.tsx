@@ -66,7 +66,7 @@ export function NotificationBell() {
     <div className="relative" ref={box}>
       <button className={clsx("btn-ghost relative p-2", open && "bg-raised text-ink")} title="Notifications" aria-label={`Notifications${badge ? `, ${badge} new` : ""}`} onClick={toggle}>
         <Bell size={17} />
-        {badge > 0 && <span className="num absolute -right-0.5 -top-0.5 grid h-[17px] min-w-[17px] place-items-center rounded-full bg-down px-1 text-[10px] font-bold leading-none text-white ring-2 ring-surface">
+        {badge > 0 && <span className="num absolute -right-0.5 -top-0.5 grid h-[17px] min-w-[17px] place-items-center rounded-full bg-[#F8F0DE] px-1 text-[10px] font-bold leading-none text-[#A23B43] ring-2 ring-surface">
           {badge > 9 ? "9+" : badge}</span>}
       </button>
       {open && (

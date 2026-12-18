@@ -47,7 +47,6 @@ export function useTheme(): [boolean, () => void] {
   return [dark, () => {
     const d = !dark;
     document.documentElement.classList.toggle("dark", d);
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", d ? "#0b0e14" : "#f4f6f9");
     try { localStorage.setItem("theme", d ? "dark" : "light"); } catch { /* private mode */ }
     setDark(d);
   }];
