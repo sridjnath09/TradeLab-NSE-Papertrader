@@ -33,16 +33,16 @@ body { @apply bg-bg text-ink font-sans antialiased; font-feature-settings: "cv11
   .seg > button[data-on="true"] { @apply bg-surface text-ink shadow-sm; }
 }
 .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
-/* Maroon header (#A23B43) with parchment text, the same in both themes. */
+/* Saffron header (#FFD6A0) with maroon-brown text, the same in both themes. (Class name kept from the maroon bar.) */
 .hdr-maroon {
-  --surface: 162 59 67; --raised: 182 84 92; --line: 130 40 48;
-  --ink: 248 240 222; --muted: 239 220 205; --faint: 214 170 160;
-  --up: 167 243 208; --down: 255 201 201; --warn: 248 240 222; --accent: 248 240 222;
-  color-scheme: dark;
+  --surface: 255 214 160; --raised: 255 199 128; --line: 240 180 110;
+  --ink: 92 22 28; --muted: 122 52 40; --faint: 150 90 70;
+  --up: 21 128 61; --down: 185 28 28; --warn: 127 29 36; --accent: 127 29 36;
+  color-scheme: light;
 }
-/* शुभ / लाभ beside Lakshmi–Ganesha in the header: gold on the maroon bar (the header is maroon in both themes). */
-.shubh { font-family: "Rozha One", "Kohinoor Devanagari", "Noto Sans Devanagari", serif; font-size: 22px; line-height: 1; color: #F6D58E;
-  letter-spacing: .02em; text-shadow: 0 1px 0 rgba(60, 10, 14, .45); }
+/* शुभ / लाभ beside Lakshmi–Ganesha in the header: maroon on the saffron bar (the header is saffron in both themes). */
+.shubh { font-family: "Rozha One", "Kohinoor Devanagari", "Noto Sans Devanagari", serif; font-size: 22px; line-height: 1; color: #7F1D24;
+  letter-spacing: .02em; }
 /* The ticker strip under it: parchment (#F8F0DE) with brown labels. */
 .tick-parchment {
   --surface: 248 240 222; --raised: 240 228 202; --line: 227 213 179;
