@@ -26,7 +26,7 @@ type Pick = { symbol: string; name: string; sector: string; key: string; side: 1
 type Variant = { key: string; label: string; all: Rec; train: Rec; test: Rec; long: Rec; short: Rec };
 type Band = Rec & { band: number; lo: number; hi: number };
 type Result = { asof: number; signal_date: string; picks: Pick[]; candidates: number; universe: number; chosen: string; variants: Variant[];
-  split: string; history_from: string; bands: Band[]; overall: Rec; market: { up: boolean; nifty: number; longs?: boolean; shorts?: boolean }; live_error?: string; chosen_fixed?: boolean;
+  split: string; history_from: string; bands: Band[]; overall: Rec; market: { up: boolean; nifty: number; longs?: boolean; shorts?: boolean }; live_error?: string; chosen_fixed?: boolean; weekly?: boolean; last_session?: string;
   rules: { key: string; label: string }[]; plan: { valid: number; max_hold: number; t1_r: number; t2_r: number; stop_atr: number; cost: number; stop_text?: string } };
 type Resp = { status: "ready" | "loading"; busy: boolean; progress: [number, number, string]; error: string | null; result: Result | null };
 type Row = { signal_date: string; rank: number; symbol: string; key: string; side: 1 | -1; score: number; entry: number; stop: number; t1: number; t2: number;
@@ -38,8 +38,7 @@ type Stats = { picks: number; closed: number; wins: number; win_rate: number | n
   months: { month: string; n: number; wins: number; total_r: number }[] };
 type Hist = { rows: Row[]; stats: Stats; since: string | null };
 
-const PART_LABEL: Record<string, [string, number]> = { volume: ["Volume", 35], strength: ["Relative strength", 30], trend: ["Trend strength (ADX)", 20],
-  room: ["Room to the 1-year high/low", 15] };
+const PART_LABEL: Record<string, [string, number]> = { momentum: ["How extreme the 6-month momentum is", 70], trend: ["Trend strength (ADX)", 30] };
 const AGREE: Record<string, [string, string]> = { confirms: ["OI confirms", "bg-up/15 text-up"], weak: ["OI: covering / unwinding", "bg-raised text-muted"],
   against: ["OI against", "bg-down/15 text-down"], unknown: ["OI n/a", "bg-raised text-faint"] };
 const kept = { view: "picks" as "picks" | "track", side: "all" as "all" | "long" | "short" };
@@ -80,8 +79,8 @@ export function FuturesView() {
       <div className={clsx("flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-[13px]", neg ? "border-warn/40 bg-warn/10" : "border-line bg-raised/50")}>
         <AlertTriangle size={16} className={clsx("mt-0.5 shrink-0", neg ? "text-warn" : "text-muted")} />
         <div>
-          <b>How these rules have done:</b> {res.chosen_fixed ? <>the "{ch.label}" rules come from your futures-picker skill and were fixed before testing.
-          Up to {day(res.split)} {yr(res.split)} they made {rr(ch.train.avg_r)} a trade ({ch.train.n} trades); since then they made</> : <>the "{ch.label}" entry was chosen on {day(res.history_from)} {yr(res.history_from)} – {day(res.split)} {yr(res.split)} data
+          <b>How these rules have done:</b> {res.chosen_fixed ? <>the "{ch.label}" rules won a 10-year test of 14 strategies on F&O stocks (+0.087R a trade, 54% wins, 7 of 9 years in profit).
+          On this app's 3-year replay, up to {day(res.split)} {yr(res.split)} they made {rr(ch.train.avg_r)} a trade ({ch.train.n} trades); since then they made</> : <>the "{ch.label}" entry was chosen on {day(res.history_from)} {yr(res.history_from)} – {day(res.split)} {yr(res.split)} data
           ({rr(ch.train.avg_r)} a trade). On the later data it was never tuned on it made</>} <b className={neg ? "text-down" : "text-up"}>{rr(ch.test.avg_r)}</b> a trade
           ({pc(ch.test.pop)} in profit, {ch.test.n} trades) after costs{neg ? ": a losing record. Treat picks as study and paper-trading material" : ""}.
           A futures lot is large: one stop-out costs the "risk per lot" shown on each card. This is analysis, not financial advice.
@@ -100,7 +99,7 @@ function Picks({ res }: { res: Result }) {
   return (
     <div className="space-y-4">
       {res.live_error && <p className="text-xs text-warn">Live futures quotes are unavailable right now; contract, premium and OI will appear when they return.</p>}
-      {res.picks.length === 0 ? <div className="card px-4 py-8 text-center text-sm text-muted">No F&O stock passed every rule on {day(res.signal_date)}, long or short. The rules are strict on purpose.</div>
+      {res.picks.length === 0 ? <div className="card px-4 py-8 text-center text-sm text-muted">No pick is waiting for entry from the {day(res.signal_date)} signals. {res.weekly ? "Signals come once a week, from the first session's close; entries stay valid for 2 sessions." : "The rules are strict on purpose."}</div>
         : <>
           {res.picks.length < 5 && <p className="text-xs text-muted">Only {res.picks.length} stock{res.picks.length === 1 ? "" : "s"} passed every rule on {day(res.signal_date)}. Five is a ceiling, not a quota.</p>}
           <div className="grid gap-3 xl:grid-cols-2">
@@ -202,7 +201,7 @@ function Variants({ res }: { res: Result }) {
     <td className="num px-3 text-right text-muted">{s.n ? `${pc(s.pop)} · ${s.n}` : "—"}</td></>;
   return (
     <div className="card overflow-hidden">
-      <div className="px-4 pt-3 text-sm font-semibold">Every entry rule tested <span className="font-normal text-muted">· declared before testing; {res.chosen_fixed ? "the skill's rule is used, the others are shown for comparison" : "the first period picks, the second checks"}</span></div>
+      <div className="px-4 pt-3 text-sm font-semibold">Every entry rule tested <span className="font-normal text-muted">· declared before testing; {res.chosen_fixed ? "the 10-year test's winner is used, the other is shown for comparison" : "the first period picks, the second checks"}</span></div>
       <div className="scroll-thin overflow-x-auto"><table className="w-full min-w-[760px] text-[13px]">
         <thead className="text-[10px] uppercase tracking-wide text-muted">
           <tr><th className="py-2 pl-4 text-left font-semibold">Entry rule</th>
@@ -226,8 +225,8 @@ function Footer({ res }: { res: Result }) {
     Rules (all must hold on the last completed daily bar, mirrored for shorts): {res.rules.map((r) => r.label).join(" · ")}. Plan: stop order 0.1% beyond the signal day's
     high (low), valid {res.plan.valid} sessions; stop {res.plan.stop_text ?? `${res.plan.stop_atr} ATR away`}; book half at {res.plan.t1_r}R and move the stop to the entry; the rest at {res.plan.t2_r}R, the stop, or
     the close of session {res.plan.max_hold}; {(100 * res.plan.cost).toFixed(1)}% round-trip cost. Replayed on the stock's own daily price; futures levels add today's premium. Expiry and
-    rollover are not simulated; the contract shown switches to next month when fewer than 10 days remain. Futures OI that contradicts the move removes a pick and OI that confirms it raises
-    the pick 10 points, but OI is not in the replay (only ~60 days of OI history exist). The F&O list is today's, so stocks that left it are missing (survivorship bias). Futures are leveraged: losses can exceed
+    rollover are not simulated; the contract shown switches to next month when fewer than 10 days remain. Futures OI is shown and moves a pick ±10 points in the order, but is not
+    in the replay (only ~60 days of OI history exist). The F&O list is today's, so stocks that left it are missing (survivorship bias). Futures are leveraged: losses can exceed
     the margin. Past results don't promise future ones. This is analysis, not financial advice. Paper trading only.
   </p>;
 }
