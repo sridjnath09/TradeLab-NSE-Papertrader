@@ -40,6 +40,9 @@ body { @apply bg-bg text-ink font-sans antialiased; font-feature-settings: "cv11
   --up: 167 243 208; --down: 255 201 201; --warn: 248 240 222; --accent: 248 240 222;
   color-scheme: dark;
 }
+/* शुभ / लाभ beside Lakshmi–Ganesha in the header: gold on the maroon bar (the header is maroon in both themes). */
+.shubh { font-family: "Rozha One", "Kohinoor Devanagari", "Noto Sans Devanagari", serif; font-size: 22px; line-height: 1; color: #F6D58E;
+  letter-spacing: .02em; text-shadow: 0 1px 0 rgba(60, 10, 14, .45); }
 /* The ticker strip under it: parchment (#F8F0DE) with brown labels. */
 .tick-parchment {
   --surface: 248 240 222; --raised: 240 228 202; --line: 227 213 179;

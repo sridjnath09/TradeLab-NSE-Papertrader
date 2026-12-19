@@ -56,6 +56,11 @@ export function Shell({ onLogout }: { onLogout: () => void }) {
             <button key={r} onClick={() => go(r)} className={clsx("rounded-lg px-2.5 py-1.5 text-sm font-semibold transition xl:px-3", route === r ? "bg-[#F8F0DE] text-[#A23B43]" : "text-muted hover:bg-raised hover:text-ink")}>{lab}</button>
           ))}
         </nav>
+        <div className="mx-auto flex min-w-0 shrink items-center gap-2 lg:hidden xl:flex" aria-label="Shubh Labh">
+          <span className="shubh hidden sm:inline">शुभ</span>
+          <img src="/ganesh-lakshmi.png" alt="Lakshmi and Ganesha" className="h-11 w-auto min-w-0 object-contain" />
+          <span className="shubh hidden sm:inline">लाभ</span>
+        </div>
         <div className="ml-auto flex shrink-0 items-center gap-1">
           {pf && (
             <button onClick={() => go("portfolio")} className="mr-1 hidden shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1 text-right hover:bg-raised md:block">
