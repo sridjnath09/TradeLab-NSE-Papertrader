@@ -1,0 +1,21 @@
+# Wakes the free Render instance before the market opens (it sleeps after 15 idle minutes).
+# Once awake, backend/keepawake.py keeps it up until 23:45 IST on weekdays.
+# Two runs (08:35 and 08:52 IST) because GitHub can delay or drop scheduled runs; each uses about 1 Actions minute.
+name: Wake app before market open
+on:
+  schedule:
+    - cron: "5 3 * * 1-5"
+    - cron: "22 3 * * 1-5"
+  workflow_dispatch:
+jobs:
+  wake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping the health check (waking takes about a minute)
+        run: |
+          for i in 1 2 3; do
+            if curl -fsS --max-time 120 https://upstox-trader-web-f1pj.onrender.com/api/health; then exit 0; fi
+            sleep 20
+          done
+          exit 1
