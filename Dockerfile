@@ -8,6 +8,9 @@ RUN npm run build
 
 FROM python:3.14-slim
 ENV TZ=Asia/Kolkata PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 FRONTEND_DIST=/app/frontend/dist
+# Many worker threads: cap glibc's per-thread memory arenas so freed memory is reused instead of piling up
+# (the 512 MB plan was being killed for memory during market hours).
+ENV MALLOC_ARENA_MAX=2
 RUN apt-get update && apt-get install -y --no-install-recommends tzdata && rm -rf /var/lib/apt/lists/* \
     && useradd -m -u 1000 user
 WORKDIR /app

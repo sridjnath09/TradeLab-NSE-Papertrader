@@ -398,8 +398,28 @@ def with_today(df: pd.DataFrame, q: dict | None) -> pd.DataFrame:
 # ---------------- intraday ----------------
 # Past sessions never change, so they are downloaded once a day and kept on disk (shared by every app process);
 # a refresh only asks for today's candles - 1 API call per instrument instead of 2.
-_past_mem: dict = {}
+_past_mem: collections.OrderedDict = collections.OrderedDict()   # small LRU: complete days are on disk anyway
+_past_lock = threading.Lock()
+PAST_MEM_MAX = 60          # was unbounded: every stock's 30 days of candles stayed in memory all day
 _today_mem: dict = {}
+
+
+def _past_get(ck):
+    with _past_lock:
+        hit = _past_mem.get(ck)
+        if hit is not None:
+            _past_mem.move_to_end(ck)
+        return hit
+
+
+def _past_put(ck, value):
+    with _past_lock:
+        for old in [k for k in _past_mem if k[0] != ck[0]]:      # yesterday's entries
+            del _past_mem[old]
+        _past_mem[ck] = value
+        _past_mem.move_to_end(ck)
+        while len(_past_mem) > PAST_MEM_MAX:
+            _past_mem.popitem(last=False)
 
 
 def _unit(minutes: int):
@@ -426,7 +446,7 @@ def prev_weekday(day: dt.date) -> dt.date:
 def _past_intraday(key: str, minutes: int, days: int) -> pd.DataFrame:
     today = dt.date.today()
     ck = (today, key, minutes, days)
-    hit = _past_mem.get(ck)
+    hit = _past_get(ck)
     if hit is not None and (hit[2] or time.time() - hit[0] < 1200):     # incomplete -> retry after 20 min
         return hit[1]
     folder = CACHE / f"intra_{today.isoformat()}"
@@ -458,7 +478,7 @@ def _past_intraday(key: str, minutes: int, days: int) -> pd.DataFrame:
             tmp = f.with_suffix(".tmp")
             tmp.write_bytes(pickle.dumps(df))
             tmp.replace(f)
-    _past_mem[ck] = (time.time(), df, complete)
+    _past_put(ck, (time.time(), df, complete))
     return df
 
 

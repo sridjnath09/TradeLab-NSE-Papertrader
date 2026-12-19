@@ -37,6 +37,9 @@ _day = None
 
 
 FILE = CACHE / "oi_snap.pkl"                         # {"day": iso date, "snaps": {...}}; a fixed name so cachesync can keep it
+SAVE_EVERY = 600                                     # the whole day's snapshots are pickled at most every 10 min (memory);
+_saved_at = 0.0                                      # cachesync uploads at most every 10 min anyway
+_dirty = False                                       # snapshots not yet written (the collector writes them later)
 
 
 def _load_day():
@@ -56,7 +59,12 @@ def _load_day():
     _day = today
 
 
-def _save():
+def _save(force: bool = False):
+    global _saved_at, _dirty
+    _dirty = True
+    if not force and time.time() - _saved_at < SAVE_EVERY:
+        return
+    _saved_at, _dirty = time.time(), False
     CACHE.mkdir(exist_ok=True)
     tmp = FILE.with_suffix(".tmp")
     tmp.write_bytes(pickle.dumps(dict(day=dt.date.today().isoformat(), snaps=dict(_snaps))))
@@ -125,6 +133,12 @@ def _loop():
                 add_snapshot(key, exp, ch, min_gap=SNAP_EVERY - 10)
         except Exception:
             pass                                       # rate-limited / network: try again next round
+        if _dirty:                                     # write held-back snapshots (e.g. the last ones before the close)
+            try:
+                with _lock:
+                    _save()
+            except Exception:
+                pass
         time.sleep(10)
 
 

@@ -39,7 +39,8 @@ def _trend(d: pd.DataFrame | None) -> int:
 
 
 def _download(progress) -> tuple[pd.DataFrame, dict]:
-    """The slow, network-bound part (~25 MB of candles): done OUTSIDE data.HEAVY so other jobs aren't held up by it."""
+    """The slow, network-bound part (~25 MB of candles, more as DataFrames). Runs INSIDE data.HEAVY: done outside it,
+    the download stacked on top of a swing / futures / scanner peak and pushed the 512 MB instance over its limit."""
     uni = build()
     uni = uni[(uni.segment == "Stock") & uni.fno].reset_index(drop=True)
     keys = list(uni.key)
@@ -141,10 +142,9 @@ def _run():
     def progress(done, total):
         _state["done"], _state["total"] = done, total
     try:
-        with data.background():                              # pages first on the API budget
-            got = _download(progress)
-            with data.HEAVY:                                 # one big computation at a time (memory)
-                ideas, n = _scan(progress, got)
+        with data.background(), data.HEAVY:                  # pages first on the API budget; one big job at a time
+            got = _download(progress)                        # (memory: the download is part of this job's peak)
+            ideas, n = _scan(progress, got)
             del got
         _state.update(ideas=ideas, universe=n, asof=time.time())
         _save()
