@@ -2,6 +2,10 @@
 
 After a login the browser gets an HttpOnly cookie "user|expiry|nonce" signed with HMAC-SHA256, keyed from
 APP_PASSWORD_HASH (changing the password signs out every device). It is valid until the next 04:00 IST.
+
+Scans (scripts, not browsers) may instead send "Authorization: Bearer <SCAN_TOKEN>". That token is read-only: main.py
+accepts it only on a fixed list of GET market-data routes (see require_read), never on orders, portfolio, account,
+settings or Upstox-link routes. It is off unless SCAN_TOKEN is set to at least MIN_SCAN_TOKEN characters.
 """
 from __future__ import annotations
 
@@ -15,6 +19,7 @@ import time
 import market
 
 COOKIE, DAY_ROLLOVER = "tw_session", dt.time(4, 0)
+SCAN_TOKEN_ENV, MIN_SCAN_TOKEN = "SCAN_TOKEN", 24
 MAX_FAILS, LOCK_SECONDS = 5, 15 * 60
 _N, _R, _P = 2 ** 15, 8, 1
 _fails: list[float] = []
@@ -86,3 +91,18 @@ def check_token(token: str | None) -> float | None:
         return float(exp) if ok_user and float(exp) > time.time() else None
     except Exception:
         return None
+
+
+def _scan_token() -> str:
+    return market.env_value(SCAN_TOKEN_ENV) or ""
+
+
+def check_scan_token(authorization: str | None) -> bool:
+    """True if the Authorization header is "Bearer <SCAN_TOKEN>" (compared in constant time)."""
+    want = _scan_token()
+    if len(want) < MIN_SCAN_TOKEN or not authorization:
+        return False
+    scheme, _, got = authorization.strip().partition(" ")
+    if scheme.lower() != "bearer":
+        return False
+    return hmac.compare_digest(got.strip().encode(), want.encode())
