@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, BarChart3, Check, ChevronDown, ChevronRight, Clock, Plus } from "lucide-react";
+import { AlertTriangle, BarChart3, Check, ChevronDown, ChevronRight, CircleHelp, Clock, Plus, ShieldX } from "lucide-react";
 import clsx from "clsx";
 import { api } from "../lib/api";
 import { useLive, useQuotes } from "../lib/live";
@@ -22,10 +22,13 @@ type Pick = { symbol: string; name: string; sector: string; key: string; side: 1
   contract: { key: string; symbol: string; expiry: string; days_left: number; rolled: boolean; lot: number; ltp: number | null };
   spot: number; basis: number | null; fut: { entry: number; stop: number; t1: number; t2: number };
   per_lot: { value: number; risk: number; t1: number; t2: number; margin: number | null };
-  oi: { today: OIRead | null; five: OIRead | null; agree: "confirms" | "weak" | "against" | "unknown"; adj: number } };
+  oi: { today: OIRead | null; five: OIRead | null; agree: "confirms" | "weak" | "against" | "unknown"; adj: number };
+  checks?: CheckItem[] };
+type CheckItem = { key: string; label: string; status: "ok" | "warn" | "unknown"; detail: string;
+  headlines?: { title: string; link: string; source: string; mood: string; age: string }[] };
 type Variant = { key: string; label: string; all: Rec; train: Rec; test: Rec; long: Rec; short: Rec };
 type Band = Rec & { band: number; lo: number; hi: number };
-type Result = { asof: number; signal_date: string; picks: Pick[]; candidates: number; universe: number; chosen: string; variants: Variant[];
+type Result = { asof: number; signal_date: string; picks: Pick[]; removed?: { symbol: string; side: number; reason: string }[]; candidates: number; universe: number; chosen: string; variants: Variant[];
   split: string; history_from: string; bands: Band[]; overall: Rec; market: { up: boolean; nifty: number; longs?: boolean; shorts?: boolean }; live_error?: string; chosen_fixed?: boolean; weekly?: boolean; last_session?: string;
   rules: { key: string; label: string }[]; plan: { valid: number; max_hold: number; t1_r: number; t2_r: number; stop_atr: number; cost: number; stop_text?: string } };
 type Resp = { status: "ready" | "loading"; busy: boolean; progress: [number, number, string]; error: string | null; result: Result | null };
@@ -99,6 +102,10 @@ function Picks({ res }: { res: Result }) {
   return (
     <div className="space-y-4">
       {res.live_error && <p className="text-xs text-warn">Live futures quotes are unavailable right now; contract, premium and OI will appear when they return.</p>}
+      {(res.removed?.length ?? 0) > 0 && <div className="flex items-start gap-2 rounded-xl border border-warn/40 bg-warn/10 px-3.5 py-2.5 text-[13px]">
+        <ShieldX size={16} className="mt-0.5 shrink-0 text-warn" />
+        <div><b>Removed by the risk checks:</b> {res.removed!.map((r) => `${r.symbol} ${r.side > 0 ? "long" : "short"} (${r.reason})`).join(" · ")}</div>
+      </div>}
       {res.picks.length === 0 ? <div className="card px-4 py-8 text-center text-sm text-muted">No pick is waiting for entry from the {day(res.signal_date)} signals. {res.weekly ? "Signals come once a week, from the first session's close; entries stay valid for 2 sessions." : "The rules are strict on purpose."}</div>
         : <>
           {res.picks.length < 5 && <p className="text-xs text-muted">Only {res.picks.length} stock{res.picks.length === 1 ? "" : "s"} passed every rule on {day(res.signal_date)}. Five is a ceiling, not a quota.</p>}
@@ -179,6 +186,7 @@ function PickCard({ p, rank, spot, fut, equity, res }: { p: Pick; rank: number; 
         {oiLine(p.oi.today, "Today")}
         {!p.oi.five && !p.oi.today && <span className="text-muted">No futures OI reading yet.</span>}
       </div>
+      {p.checks && <Checks items={p.checks} />}
 
       <button className="mt-3 flex items-center gap-1 text-xs font-semibold text-muted hover:text-ink" onClick={() => setOpen(!open)}>
         {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}Why it qualifies</button>
@@ -192,6 +200,35 @@ function PickCard({ p, rank, spot, fut, equity, res }: { p: Pick; rank: number; 
           <div key={k}><div className="flex justify-between text-muted"><span>{lab}</span><span className="num">{(p.parts[k] ?? 0).toFixed(0)}/{max}</span></div>
             <div className="h-1.5 rounded-full bg-raised"><div className="h-full rounded-full bg-accent" style={{ width: `${(100 * (p.parts[k] ?? 0)) / max}%` }} /></div></div>))}</div>
       </div>}
+    </div>
+  );
+}
+
+/** Confirmation checklist: shown for judgement. Ban and results inside the hold window already removed the pick upstream. */
+function Checks({ items }: { items: CheckItem[] }) {
+  const warns = items.filter((i) => i.status === "warn").length;
+  const news = items.find((i) => i.key === "news")?.headlines ?? [];
+  return (
+    <div className="mt-3 rounded-lg border border-line px-3 py-2 text-[12px]">
+      <div className="mb-1.5 flex items-center justify-between text-[10.5px] font-semibold uppercase tracking-wide text-muted">
+        <span>Confirmation checks</span>
+        <span className={warns ? "text-warn" : "text-up"}>{warns ? `${warns} to look at` : "All clear"}</span></div>
+      <div className="grid gap-1 sm:grid-cols-2">
+        {items.map((i) => (
+          <div key={i.key} className="flex items-start gap-1.5">
+            {i.status === "ok" ? <Check size={14} className="mt-px shrink-0 text-up" /> : i.status === "warn"
+              ? <AlertTriangle size={14} className="mt-px shrink-0 text-warn" /> : <CircleHelp size={14} className="mt-px shrink-0 text-faint" />}
+            <span><b>{i.label}:</b> <span className={i.status === "warn" ? "text-warn" : "text-muted"}>{i.detail}</span></span>
+          </div>))}
+      </div>
+      {news.length > 0 && <div className="mt-2 space-y-0.5 border-t border-line/70 pt-1.5">
+        {news.map((h) => (
+          <a key={h.link} href={h.link} target="_blank" rel="noreferrer" className="flex items-baseline gap-1.5 hover:text-accent">
+            <span className={clsx("h-1.5 w-1.5 shrink-0 translate-y-[-1px] rounded-full", h.mood === "positive" ? "bg-up" : h.mood === "negative" ? "bg-down" : "bg-faint")} />
+            <span className="min-w-0 truncate">{h.title}</span><span className="shrink-0 text-faint">{h.source} · {h.age}</span>
+          </a>))}
+      </div>}
+      <p className="mt-1.5 text-[11px] text-faint">OI and news are for your judgement: neither improved results in testing. Picks in the F&O ban or with results due within the hold are removed.</p>
     </div>
   );
 }

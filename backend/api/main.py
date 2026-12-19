@@ -457,7 +457,8 @@ def futures_picks(force: bool = False):
     if res:
         out = {k: v for k, v in res.items() if k != "track"}
         try:
-            out["picks"] = futures_live.picks(res["asof"])
+            live_picks = futures_live.picks(res["asof"])
+            out["picks"], out["removed"] = live_picks["picks"], live_picks["removed"]
         except Exception as e:                                         # quotes down: the plan still stands on spot levels
             logging.getLogger("futures").warning("futures live: %s", e)
             out["live_error"] = f"{type(e).__name__}"

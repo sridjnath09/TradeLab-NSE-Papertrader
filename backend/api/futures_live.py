@@ -3,6 +3,7 @@ it), lot, rupee risk and Upstox margin per lot, and what futures OI says (today 
 combined so the rollover doesn't look like unwinding). Only the handful of picks is fetched, so it is cheap."""
 from __future__ import annotations
 
+import concurrent.futures as cf
 import datetime as dt
 import logging
 import time
@@ -10,7 +11,7 @@ import time
 import numpy as np
 import upstox_client
 
-from api import instruments as ins, strategy
+from api import futures_checks, instruments as ins, strategy
 from api.cache import ttl_cache
 from scanner import data, futures, oi
 
@@ -108,9 +109,25 @@ def enrich(picks: list[dict]) -> list[dict]:
 
 
 @ttl_cache(60)
-def picks(asof: float) -> list[dict]:
+def picks(asof: float) -> dict:
+    """Live picks with their confirmation checklist; picks in the F&O ban or with results inside the holding window are
+    removed (api/futures_checks.py) and listed with the reason."""
     res = futures.state()["result"]
-    return enrich((res or {}).get("picks", [])[:12])[:futures.TOP] if res and res["asof"] == asof else []
+    if not res or res["asof"] != asof:
+        return dict(picks=[], removed=[])
+    kept, removed = [], []
+    for p in enrich(res.get("picks", [])[:12]):
+        why = futures_checks.risk_block(p["symbol"])
+        if why:
+            removed.append(dict(symbol=p["symbol"], side=p["side"], reason=why))
+            continue
+        kept.append(p)
+        if len(kept) == futures.TOP:
+            break
+    with cf.ThreadPoolExecutor(5) as ex:                               # news is one request per pick
+        for p, items in zip(kept, ex.map(futures_checks.checklist, kept)):
+            p["checks"] = items
+    return dict(picks=kept, removed=removed)
 
 
 def track_stats(track: list[dict]) -> dict:
