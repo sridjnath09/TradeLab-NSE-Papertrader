@@ -262,12 +262,37 @@ def reduce_position(pid: int, qty: int) -> dict:
     return dict(ok=True, price=px, **{k: v for k, v in r.items() if k != "pnl"}, pnl=r.get("pnl"))
 
 
+INDEX_ROOTS = {"NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "NIFTYNXT50", "SENSEX", "BANKEX", "SENSEX50",
+               "NIFTY 50", "BANK NIFTY", "FIN NIFTY", "MIDCAP NIFTY", "MIDCAP SELECT", "NIFTY NEXT 50"}
+CATEGORIES = ("Stocks", "Stock futures", "Stock options", "Index futures", "Index options", "Commodity futures", "Commodity options")
+
+
+def category(p: dict) -> str:
+    """Stocks / Stock|Index|Commodity futures / options, from the instrument key, option type and underlying."""
+    key, kind = str(p["instrument_key"]), engine.kind_of(p["instrument_key"], p.get("opt_type"))
+    if kind == "EQ":
+        return "Stocks"
+    what = "futures" if kind == "FUT" else "options"
+    if key.startswith("MCX"):
+        return f"Commodity {what}"
+    root = str(p.get("underlying") or "").upper().strip() or str(p.get("symbol") or "").upper().split(" ")[0]
+    return f"Index {what}" if root in INDEX_ROOTS else f"Stock {what}"
+
+
+def _perf(pnls: list[float], charges: list[float]) -> dict:
+    wins, losses = [x for x in pnls if x > 0], [x for x in pnls if x <= 0]
+    return dict(trades=len(pnls), net=sum(pnls), win_rate=100 * len(wins) / len(pnls) if pnls else None,
+                avg_win=sum(wins) / len(wins) if wins else None, avg_loss=sum(losses) / len(losses) if losses else None,
+                best=max(pnls) if pnls else None, worst=min(pnls) if pnls else None, charges=sum(charges),
+                profit_factor=sum(wins) / -sum(losses) if losses and sum(losses) < 0 else None)
+
+
 def history() -> dict:
     closed = engine.closed_positions()
     rows = []
     for p in reversed(closed):
         rows.append(_clean(dict(
-            id=p["id"], symbol=p["symbol"], kind=engine.kind_of(p["instrument_key"], p.get("opt_type")),
+            id=p["id"], symbol=p["symbol"], kind=engine.kind_of(p["instrument_key"], p.get("opt_type")), category=category(p),
             side="LONG" if int(p.get("direction") or 1) > 0 else "SHORT", product=p.get("product") or "MIS",
             qty=p["qty"], entry=p["entry_price"], exit=p["exit_price"], entry_at=p["entry_at"], exit_at=p["exit_at"],
             reason=p["exit_reason"], charges=p["charges"], pnl=p["pnl"],
@@ -282,8 +307,10 @@ def history() -> dict:
         daily = [_clean(dict(day=r.day, pnl=float(r.pnl), trades=int(r.trades), wins=int(r.wins), cum=float(r.cum)))
                  for r in g.itertuples()]
     pnls = [p["pnl"] or 0 for p in closed]
-    wins, losses = [x for x in pnls if x > 0], [x for x in pnls if x <= 0]
-    stats = dict(trades=len(pnls), net=sum(pnls), win_rate=100 * len(wins) / len(pnls) if pnls else None,
-                 avg_win=sum(wins) / len(wins) if wins else None, avg_loss=sum(losses) / len(losses) if losses else None,
-                 best=max(pnls) if pnls else None, worst=min(pnls) if pnls else None)
-    return dict(trades=rows, daily=daily, stats=_clean(stats))
+    stats = _perf(pnls, [p["charges"] or 0 for p in closed])
+    groups: dict[str, list[dict]] = {}
+    for p in closed:
+        groups.setdefault(category(p), []).append(p)
+    by_category = [_clean(dict(category=c, **_perf([p["pnl"] or 0 for p in groups[c]], [p["charges"] or 0 for p in groups[c]])))
+                   for c in CATEGORIES if c in groups]
+    return dict(trades=rows, daily=daily, stats=_clean(stats), by_category=by_category)
