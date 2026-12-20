@@ -57,6 +57,22 @@ def require(request: Request):
         raise HTTPException(401, "Sign in required")
 
 
+_NOT_FALSE = lambda v: v.strip().lower() not in ("", "0", "false", "f", "no", "n", "off")
+
+
+def require_read(request: Request):
+    """The signed-in browser, or a scan with the read-only SCAN_TOKEN (GET only). Put this only on routes that read
+    market data. A scan may not ask for a recompute (force) or a fresh fetch (refresh): those stay with the browser."""
+    request.state.scan = False
+    if _authed(request.cookies.get(auth.COOKIE)):
+        return
+    if request.method != "GET" or not auth.check_scan_token(request.headers.get("authorization")):
+        raise HTTPException(401, "Sign in required")
+    if any(_NOT_FALSE(request.query_params[p]) for p in ("force", "refresh") if p in request.query_params):
+        raise HTTPException(403, "force/refresh need a signed-in session")
+    request.state.scan = True
+
+
 @app.post("/api/login")
 def login(request: Request, response: Response, body: dict = Body(...)):
     wait = auth.locked_for()
@@ -90,13 +106,13 @@ def me(request: Request):
 
 
 # ---------------- market data ----------------
-@app.get("/api/instruments", dependencies=[Depends(require)])
+@app.get("/api/instruments", dependencies=[Depends(require_read)])
 def instruments():
     u = ins.uni()
     return [dict(symbol=r.symbol, name=r.name, segment=r.segment, key=r.key, fno=bool(r.fno)) for r in u.itertuples()]
 
 
-@app.get("/api/quotes", dependencies=[Depends(require)])
+@app.get("/api/quotes", dependencies=[Depends(require_read)])
 def quotes(keys: str):
     return live.quotes(keys.split(","))
 
@@ -166,7 +182,7 @@ def orderpad(symbol: str):
         _err(e)
 
 
-@app.get("/api/chain", dependencies=[Depends(require)])
+@app.get("/api/chain", dependencies=[Depends(require_read)])
 def chain(key: str, expiry: str):
     return trading.option_chain(key, expiry)
 
@@ -190,12 +206,15 @@ def place_order(body: dict = Body(...)):
 
 
 # ---------------- strategy builder ----------------
-@app.get("/api/strategy/chain", dependencies=[Depends(require)])
-def strategy_chain(symbol: str, expiry: str | None = None):
+@app.get("/api/strategy/chain", dependencies=[Depends(require_read)])
+def strategy_chain(request: Request, symbol: str, expiry: str | None = None):
     try:
-        return strategy.chain(symbol, expiry)
+        out = strategy.chain(symbol, expiry)
     except trading.OrderError as e:
         _err(e)
+    if request.state.scan:                                        # the paper positions are account data: not for scans
+        out = {**out, "positions": []}
+    return out
 
 
 @app.get("/api/strategy/ideas", dependencies=[Depends(require)])
@@ -467,7 +486,7 @@ def futures_picks(force: bool = False):
                 result=None if out is None else entries._clean(out))
 
 
-@app.get("/api/options-ideas", dependencies=[Depends(require)])
+@app.get("/api/options-ideas", dependencies=[Depends(require_read)])
 def option_ideas(force: bool = False):
     """Stock option-buy ideas from the futures engine's signals; chains are fetched only here, for the top few."""
     st = futures.state(force)
@@ -484,7 +503,7 @@ def option_ideas(force: bool = False):
                 result=None if out is None else entries._clean(out))
 
 
-@app.get("/api/mcx-options", dependencies=[Depends(require)])
+@app.get("/api/mcx-options", dependencies=[Depends(require_read)])
 def mcx_option_ideas(force: bool = False):
     """Crude oil / Natural gas option-buy ideas (signals on their futures; chains fetched only here, cached 5 min)."""
     if force:
@@ -519,12 +538,12 @@ def focus(intraday: bool = True):
     return scanner_api.focus(intraday)
 
 
-@app.get("/api/options/symbols", dependencies=[Depends(require)])
+@app.get("/api/options/symbols", dependencies=[Depends(require_read)])
 def option_symbols(seg: str = "Index"):
     return scanner_api.option_symbols(seg)
 
 
-@app.get("/api/options", dependencies=[Depends(require)])
+@app.get("/api/options", dependencies=[Depends(require_read)])
 def options(symbol: str, expiry: str | None = None, width: int = 10):
     return _bad(scanner_api.options, symbol, expiry, max(4, min(width, 25)))
 
@@ -534,7 +553,7 @@ def oi_change(symbol: str, expiry: str | None = None, window: str = "Yesterday",
     return _bad(scanner_api.oi_change, symbol, expiry, window, max(4, min(width, 25)))
 
 
-@app.get("/api/trending-oi", dependencies=[Depends(require)])
+@app.get("/api/trending-oi", dependencies=[Depends(require_read)])
 def trending(symbol: str, expiry: str | None = None, day: str | None = None, interval: int = 10, width: int = 7,
              refresh: bool = False):
     if refresh:                                                   # the page's Refresh button: fetch the newest candles now
