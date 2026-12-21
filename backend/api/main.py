@@ -41,7 +41,7 @@ app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 
 @app.get("/api/health", include_in_schema=False)
-def health():
+async def health():                     # async: answered on the event loop, not queued behind busy worker threads
     return dict(ok=True)
 
 
