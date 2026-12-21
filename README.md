@@ -477,7 +477,7 @@ Settings come from the environment, or from `.env` in this folder or the folder 
 |---|---|
 | `upstox_api` or `UPSTOX_ACCESS_TOKEN` | Upstox access token for market data |
 | `APP_USER`, `APP_PASSWORD_HASH` | Login for the app (scrypt hash) |
-| `SCAN_TOKEN` | Optional: read-only token (24+ characters) that scripts send as `Authorization: Bearer <token>`. Accepted only on GET `/api/options`, `/api/options/symbols`, `/api/chain`, `/api/strategy/chain`, `/api/quotes`, `/api/instruments`, `/api/trending-oi`, `/api/mcx-options`, `/api/options-ideas`, and not with `force` or `refresh` |
+| `SCAN_TOKEN` | Optional: read-only token (24+ characters) that scripts send as `Authorization: Bearer <token>`. Accepted only on GET `/api/options`, `/api/options/symbols`, `/api/chain`, `/api/strategy/chain`, `/api/quotes`, `/api/instruments`, `/api/trending-oi`, `/api/mcx-options`, `/api/options-ideas`, and not with `force` or `refresh`. `GET /api/options` also works with no credentials, limited to 30 calls a minute per address and 120 in total (429 beyond) |
 | `GROQ_API_KEY`, `GEMINI_API_KEY` | Optional: AI portfolio review |
 | `INITIAL_CAPITAL` | Optional: paper account size (default ₹10,00,000) |
 
