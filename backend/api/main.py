@@ -9,7 +9,9 @@ import json
 import logging
 import os
 import pathlib
+import threading
 import time
+from collections import deque
 from contextlib import asynccontextmanager
 
 from fastapi import Body, Depends, FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
@@ -70,6 +72,66 @@ def require_read(request: Request):
         raise HTTPException(401, "Sign in required")
     if any(_NOT_FALSE(request.query_params[p]) for p in ("force", "refresh") if p in request.query_params):
         raise HTTPException(403, "force/refresh need a signed-in session")
+    request.state.scan = True
+
+
+# Unauthenticated callers (the scheduled scans, which can't hold the token) may read /api/options only, rate-limited:
+# per caller address, and in total, since each new symbol/expiry spends Upstox API quota on the free server.
+ANON_PER_IP, ANON_TOTAL, ANON_WINDOW, ANON_MAX_IPS = 30, 120, 60.0, 5000
+_anon_lock = threading.Lock()
+_anon_ip: dict[str, deque] = {}
+_anon_all: deque = deque()
+
+
+def _client_ip(request: Request) -> str:
+    """The caller's address: the first X-Forwarded-For entry (Render's proxy sits in front), else the socket peer.
+    A caller can forge that header, so the per-address limit is only fairness; the total limit is the real cap."""
+    fwd = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+    return fwd or (request.client.host if request.client else "?")
+
+
+def _anon_allowed(ip: str, now: float | None = None) -> float:
+    """0 if this anonymous call may go ahead (and records it), else the seconds to wait."""
+    now = time.monotonic() if now is None else now
+    cut = now - ANON_WINDOW
+    with _anon_lock:
+        while _anon_all and _anon_all[0] <= cut:
+            _anon_all.popleft()
+        q = _anon_ip.get(ip)
+        if q is not None:
+            while q and q[0] <= cut:
+                q.popleft()
+        if len(_anon_ip) >= ANON_MAX_IPS:                         # keep the table small: drop idle addresses
+            for k in [k for k, v in _anon_ip.items() if not v or v[-1] <= cut]:
+                del _anon_ip[k]
+        if len(_anon_all) >= ANON_TOTAL:
+            return _anon_all[0] + ANON_WINDOW - now
+        if q is not None and len(q) >= ANON_PER_IP:
+            return q[0] + ANON_WINDOW - now
+        if q is None:
+            if len(_anon_ip) >= ANON_MAX_IPS:
+                return ANON_WINDOW
+            q = _anon_ip[ip] = deque()
+        q.append(now)
+        _anon_all.append(now)
+        return 0.0
+
+
+def read_or_anon(request: Request):
+    """/api/options only: the browser or the scan token as before (no limit), or no credentials at all (rate-limited).
+    A wrong token is still refused, so a misconfigured scan finds out instead of quietly going anonymous."""
+    request.state.scan = False
+    if _authed(request.cookies.get(auth.COOKIE)):
+        return
+    if request.method != "GET":
+        raise HTTPException(401, "Sign in required")
+    if request.headers.get("authorization"):
+        require_read(request)
+        return
+    wait = _anon_allowed(_client_ip(request))
+    if wait:
+        raise HTTPException(429, "Too many requests without sign-in; slow down.",
+                            headers={"Retry-After": str(max(1, int(wait + 0.999)))})
     request.state.scan = True
 
 
@@ -543,7 +605,7 @@ def option_symbols(seg: str = "Index"):
     return scanner_api.option_symbols(seg)
 
 
-@app.get("/api/options", dependencies=[Depends(require_read)])
+@app.get("/api/options", dependencies=[Depends(read_or_anon)])
 def options(symbol: str, expiry: str | None = None, width: int = 10):
     return _bad(scanner_api.options, symbol, expiry, max(4, min(width, 25)))
 
