@@ -29,6 +29,11 @@ def in_window(now: dt.datetime) -> bool:
 
 def _loop(url: str):
     while True:
+        try:                                         # every 10 min: what holds memory (Render logs)
+            from scanner import data
+            log.info(data.memory_report())
+        except Exception:
+            pass
         if in_window(dt.datetime.now()):
             try:
                 with urllib.request.urlopen(url, timeout=20) as r:
