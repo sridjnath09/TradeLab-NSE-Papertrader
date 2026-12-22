@@ -247,6 +247,7 @@ def _last_sessions(data: dict, today: dt.date) -> dict:
 
 
 _sync = dict(thread=None, retry_at=0.0)
+STRAGGLERS = 5                 # instruments that may stay behind after the daily top-up without a retry
 
 
 def _ensure_sync(today: dt.date):
@@ -298,12 +299,15 @@ def _sync_daily(today: dt.date):
             left = [k for k in gaps if upd.get(k) is None or upd[k].index[-1].date() < refs[exch(k)]]
             with _daily_lock:
                 _daily_mem["data"].update(upd)
-                if not refs or len(left) > 0.05 * max(1, len(gaps)):  # mostly failed (or no reference): try again later
+                # mostly failed (or no reference): try again later. A few stragglers (suspended or illiquid names with no
+                # bar for the last session) don't count, or the whole store is re-checked and re-saved every 10 minutes
+                if not refs or len(left) > max(STRAGGLERS, 0.05 * len(gaps)):
                     _sync["retry_at"] = time.time() + 600
                 else:
                     _daily_mem["synced"] = today
                 _save_store(_daily_mem)
             log.info("daily store: %d topped up to %s, %d still behind", len(gaps) - len(left), refs, len(left))
+            release_memory()
             if _daily_mem.get("synced") != today:
                 return
         except Exception as e:
@@ -311,6 +315,18 @@ def _sync_daily(today: dt.date):
             log.warning("daily store top-up failed (%s): using stored history, retry in 10 minutes", e)
             return
     _after_sync()
+
+
+def release_memory():
+    """After a big job: collect garbage and hand freed heap pages back to the OS (glibc), so the instance's memory
+    falls back after the scan instead of staying near the 512 MB limit for the rest of the evening."""
+    import gc
+    gc.collect()
+    try:
+        import ctypes
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except Exception:                                  # not glibc (e.g. macOS for local runs): nothing to do
+        pass
 
 
 def _after_sync():

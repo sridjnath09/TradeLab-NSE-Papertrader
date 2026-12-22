@@ -153,6 +153,7 @@ def _run():
         _state["error"] = f"{type(e).__name__}: {e}"
     finally:
         _state["busy"] = False
+        data.release_memory()                            # give the scan's memory back before the next job
 
 
 def _loop():
