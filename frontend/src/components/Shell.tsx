@@ -6,6 +6,7 @@ import { api } from "../lib/api";
 import { onEvent, useLive, useQuotes } from "../lib/live";
 import { type Route, useRoute, useTheme, useUI } from "../lib/ui";
 import { usePortfolio } from "../lib/portfolio";
+import { useBrand } from "../lib/brand";
 import type { Instrument } from "../lib/types";
 import { inrShort, inrSigned, pct, px, tone } from "../lib/format";
 import { Markets } from "../pages/Markets";
@@ -27,6 +28,7 @@ type Status = { feed: { connected: boolean }; nse_open: boolean; mcx_open: boole
 export function Shell({ onLogout }: { onLogout: () => void }) {
   const [route, go] = useRoute();
   const [dark, toggle] = useTheme();
+  const brand = useBrand();
   const qc = useQueryClient();
   const toast = useUI((s) => s.toast);
   const setSettings = useUI((s) => s.setSettings);
@@ -47,7 +49,7 @@ export function Shell({ onLogout }: { onLogout: () => void }) {
     <div className="flex h-full flex-col">
       <header className="hdr-maroon z-20 box-content flex h-14 shrink-0 items-center pt-[env(safe-area-inset-top)] gap-3 border-b border-line bg-surface text-ink px-3 lg:px-4">
         <div className="flex shrink-0 items-center gap-2 pr-1">
-          <img src="/tradelab-logo.svg" className="h-10 w-10" alt="TradeLab" />
+          <img src={brand.logo || "/tradelab-logo.svg"} className="h-10 w-10 rounded-xl object-contain" alt="TradeLab" />
           <span className="hidden text-[15px] font-bold tracking-tight sm:block">TradeLab</span>
           <span className="chip bg-warn/15 text-warn">PAPER</span>
         </div>
@@ -56,11 +58,13 @@ export function Shell({ onLogout }: { onLogout: () => void }) {
             <button key={r} onClick={() => go(r)} className={clsx("rounded-lg px-2.5 py-1.5 text-sm font-semibold transition xl:px-3", route === r ? "bg-[#F8F0DE] text-[#A23B43]" : "text-muted hover:bg-raised hover:text-ink")}>{lab}</button>
           ))}
         </nav>
-        <div className="mx-auto flex min-w-0 shrink items-center gap-2 lg:hidden xl:flex" aria-label="Shubh Labh">
-          <span className="shubh hidden sm:inline">शुभ</span>
-          <img src="/ganesh-lakshmi.png" alt="Lakshmi and Ganesha" className="h-11 w-auto min-w-0 object-contain" />
-          <span className="shubh hidden sm:inline">लाभ</span>
-        </div>
+        {(brand.center || brand.left || brand.right) && (
+          <div className="mx-auto flex min-w-0 shrink items-center gap-2 lg:hidden xl:flex">
+            {brand.left && <span className="hdr-word hidden sm:inline">{brand.left}</span>}
+            {brand.center && <img src={brand.center} alt="" className="h-11 w-auto min-w-0 object-contain" />}
+            {brand.right && <span className="hdr-word hidden sm:inline">{brand.right}</span>}
+          </div>
+        )}
         <div className="ml-auto flex shrink-0 items-center gap-1">
           {pf && (
             <button onClick={() => go("portfolio")} className="mr-1 hidden shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1 text-right hover:bg-raised md:block">

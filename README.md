@@ -160,7 +160,7 @@ trader_web/
 │   └── requirements.txt
 └── frontend/
     ├── index.html, package.json, vite.config.ts, tailwind.config.js
-    ├── public/           # logo, Lakshmi–Ganesha image, icons
+    ├── public/           # logo and icons
     └── src/
         ├── main.tsx      # app entry: login check, then the Shell
         ├── components/   # Shell (header + nav), OrderPad, charts, notifications, ...
@@ -442,7 +442,7 @@ redeployed automatically.
 | 14 Dec | Fixed out-of-memory restarts by stream-parsing the instrument master; first futures top 5 |
 | 15 Dec | OI change windows kept across restarts; intraday toggle; faster Trending OI; slimmed the app into **TradeLab** |
 | 18 Dec | Option ideas for stocks and MCX; order pad with price-based stops; design refresh; add lots and partial exits; futures rules from the futures-picker skill |
-| 19 Dec | P&L by category; futures switched to weekly 6-month momentum after a 10-year test of 14 strategies; confirmation checks (OI, news, board meetings, F&O ban); Lakshmi–Ganesha header in saffron; memory fix for market hours (merged from a pull request) |
+| 19 Dec | P&L by category; futures switched to weekly 6-month momentum after a 10-year test of 14 strategies; confirmation checks (OI, news, board meetings, F&O ban); saffron header with an optional personal header in Settings; memory fix for market hours (merged from a pull request) |
 
 **How features were added:**
 - **Backend first:** a scanner or engine function in Python, then a route in `api/main.py`.

@@ -388,6 +388,39 @@ def save_settings(body: dict = Body(...)):
     return settings()
 
 
+BRAND_IMAGE_MAX = 600_000                      # characters of a data URL, about a 450 KB image
+
+
+@app.get("/api/brand", dependencies=[Depends(require)])
+def brand():
+    """Optional personal header (Settings): a logo, a centre image and a word on either side. Kept in the paper database,
+    so it stays with the account and out of the code."""
+    try:
+        return json.loads(engine.kv_get("brand") or "{}")
+    except ValueError:
+        return {}
+
+
+@app.put("/api/brand", dependencies=[Depends(require)])
+def save_brand(body: dict = Body(...)):
+    out = {}
+    for k, what in (("logo", "Logo"), ("center", "Centre image")):
+        v = body.get(k)
+        if not v:
+            continue
+        if not isinstance(v, str) or not v.startswith("data:image/"):
+            raise HTTPException(400, f"{what}: choose an image file (PNG, JPG, SVG or WebP)")
+        if len(v) > BRAND_IMAGE_MAX:
+            raise HTTPException(400, f"{what} is too large: use an image under about 450 KB")
+        out[k] = v
+    for k in ("left", "right"):
+        v = str(body.get(k) or "").strip()[:24]
+        if v:
+            out[k] = v
+    engine.kv_set("brand", json.dumps(out))
+    return out
+
+
 @app.post("/api/account/reset", dependencies=[Depends(require)])
 def reset(body: dict = Body(...)):
     cap = float(body.get("capital") or 0)

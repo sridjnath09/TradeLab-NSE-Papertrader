@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import clsx from "clsx";
 import { api } from "../lib/api";
+import { type Brand, useBrand } from "../lib/brand";
 import { useUI } from "../lib/ui";
 
 type S = { square_off: boolean; allow_off_hours: boolean };
@@ -26,6 +27,7 @@ export function Settings() {
           sub="Close Intraday (MIS) positions at 15:15 for NSE/BSE and 15 minutes before MCX closes." />
         <Toggle on={!!data?.allow_off_hours} onChange={(v) => save.mutate({ allow_off_hours: v })} title="Allow orders outside market hours"
           sub="For testing only: fills use the last traded price, which may be stale." />
+        <HeaderSettings />
         <div className="mt-5 border-t border-line pt-4">
           <div className="text-sm font-semibold">Reset paper account</div>
           <div className="mb-2 text-xs text-muted">Deletes all positions, orders and history, and starts again with this capital.</div>
@@ -36,6 +38,66 @@ export function Settings() {
               : <button className="btn-ghost whitespace-nowrap border border-line" onClick={() => setSure(true)}>Reset…</button>}
           </div>
         </div>
+      </div>
+    </div>
+  );
+}
+
+const MAX_IMAGE = 450 * 1024;
+
+/** Personal header: logo, centre image and a word either side. Saved with the paper account, not in the code. */
+function HeaderSettings() {
+  const brand = useBrand();
+  const qc = useQueryClient();
+  const toast = useUI((s) => s.toast);
+  const [draft, setDraft] = useState<Brand>(brand);
+  useEffect(() => setDraft(brand), [brand]);
+  const save = useMutation({ mutationFn: (b: Brand) => api.put<Brand>("/api/brand", b),
+    onSuccess: (d) => { qc.setQueryData(["brand"], d); toast("Header saved"); },
+    onError: (e: Error) => toast(e.message, "error") });
+  const pick = (k: "logo" | "center") => (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    if (!f.type.startsWith("image/")) return toast("Choose an image file (PNG, JPG, SVG or WebP)", "error");
+    if (f.size > MAX_IMAGE) return toast("That image is over 450 KB. Use a smaller one.", "error");
+    const r = new FileReader();
+    r.onload = () => setDraft((d) => ({ ...d, [k]: String(r.result) }));
+    r.readAsDataURL(f);
+  };
+  const changed = JSON.stringify(draft) !== JSON.stringify(brand);
+  const img = (k: "logo" | "center", label: string, hint: string) => (
+    <div className="flex items-center gap-3">
+      <div className="grid h-11 w-16 shrink-0 place-items-center overflow-hidden rounded-lg border border-line bg-raised">
+        {draft[k] ? <img src={draft[k]} alt="" className="h-full w-full object-contain" /> : <span className="text-[10px] text-faint">{k === "logo" ? "Default" : "None"}</span>}
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="text-xs font-semibold">{label}</div>
+        <div className="text-[11px] text-muted">{hint}</div>
+      </div>
+      <label className="btn-ghost cursor-pointer whitespace-nowrap border border-line text-xs">Choose…
+        <input id={`brand-${k}`} type="file" accept="image/*" className="sr-only" onChange={pick(k)} /></label>
+      {draft[k] && <button className="btn-ghost text-xs text-muted" onClick={() => setDraft((d) => ({ ...d, [k]: undefined }))}>Remove</button>}
+    </div>
+  );
+  return (
+    <div className="mt-5 space-y-3 border-t border-line pt-4">
+      <div>
+        <div className="text-sm font-semibold">Header</div>
+        <div className="text-xs text-muted">Your own logo, an image in the middle of the top bar, and a word on either side. Saved with your account.</div>
+      </div>
+      {img("logo", "Logo", "Square works best. Leave empty for the TradeLab logo.")}
+      {img("center", "Centre image", "Shown in the middle of the top bar on wide screens and phones.")}
+      <div className="grid grid-cols-2 gap-2">
+        <input id="brand-left" className="input" maxLength={24} placeholder="Word on the left" value={draft.left ?? ""}
+          onChange={(e) => setDraft((d) => ({ ...d, left: e.target.value }))} />
+        <input id="brand-right" className="input" maxLength={24} placeholder="Word on the right" value={draft.right ?? ""}
+          onChange={(e) => setDraft((d) => ({ ...d, right: e.target.value }))} />
+      </div>
+      <div className="flex justify-end gap-2">
+        {changed && <button className="btn-ghost text-xs" onClick={() => setDraft(brand)}>Undo</button>}
+        <button className="btn bg-accent text-xs text-white hover:brightness-110" disabled={!changed || save.isPending} onClick={() => save.mutate(draft)}>
+          {save.isPending ? "Saving…" : "Save header"}</button>
       </div>
     </div>
   );
