@@ -4,7 +4,7 @@ A paper-trading desk for Indian markets (NSE stocks, F&O and MCX), built on Upst
 charts, scanners and trade ideas, and lets you place **simulated** orders. **Nothing is ever sent to Upstox as an
 order.** This is analysis and practice, not financial advice.
 
-Live app: <https://upstox-trader-web-f1pj.onrender.com> (sign-in required).
+
 
 This README explains how the project is built: its architecture, how a request travels through the code, the
 background jobs, how it is packaged with Docker, and how a `git push` ends up running on Render with Google Cloud
