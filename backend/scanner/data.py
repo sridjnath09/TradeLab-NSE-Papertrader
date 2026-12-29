@@ -317,6 +317,22 @@ def _sync_daily(today: dt.date):
     _after_sync()
 
 
+def memory_report() -> str:
+    """One log line: the process's resident memory and how full the in-memory caches are (to see what holds memory)."""
+    try:
+        import os
+        rss = int(open("/proc/self/statm").read().split()[1]) * os.sysconf("SC_PAGE_SIZE") / 1e6
+    except Exception:
+        rss = float("nan")
+    try:
+        from api import cache
+        big = sorted(cache.stats().items(), key=lambda kv: -kv[1])[:8]
+    except Exception:
+        big = []
+    return (f"memory {rss:.0f} MB; intraday past {len(_past_mem)}, today {len(_today_mem)}, daily {len(_daily_mem.get('data', {}))}; "
+            f"caches {big}")
+
+
 def release_memory():
     """After a big job: collect garbage and hand freed heap pages back to the OS (glibc), so the instance's memory
     falls back after the scan instead of staying near the 512 MB limit for the rest of the evening."""
@@ -417,7 +433,9 @@ def with_today(df: pd.DataFrame, q: dict | None) -> pd.DataFrame:
 _past_mem: collections.OrderedDict = collections.OrderedDict()   # small LRU: complete days are on disk anyway
 _past_lock = threading.Lock()
 PAST_MEM_MAX = 60          # was unbounded: every stock's 30 days of candles stayed in memory all day
-_today_mem: dict = {}
+_today_mem: dict = {}       # (key, minutes) -> (fetched at, today's candles, closed); old entries swept below
+TODAY_MEM_AGE = 1800        # an entry nobody refreshed for 30 min is dropped (was kept for the life of the process)
+_today_swept = [0.0]
 
 
 def _past_get(ck):
@@ -562,6 +580,10 @@ def intraday(key: str, minutes: int = 5, days: int = 30, ttl: float = 60) -> pd.
                 raise
             today_df = _frame([])
         _today_mem[ck] = (time.time(), today_df, closed)
+        if time.time() - _today_swept[0] > 300:                   # at most every 5 min
+            _today_swept[0] = time.time()
+            for k in [k for k, v in list(_today_mem.items()) if time.time() - v[0] > TODAY_MEM_AGE]:
+                _today_mem.pop(k, None)
     if today_df.empty:
         return past
     df = pd.concat([past[past.index < today_df.index[0]], today_df])
